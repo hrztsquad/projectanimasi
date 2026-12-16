@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import json
 import threading
-import time
-from pathlib import Path
 
 from app.config import settings
-from app.database import append_log, claim_next_queued_job, update_job
+from app.database import append_log, claim_next_queued_job, get_style, update_job
 from app.services.analyzer import analyze_reference_video
 from app.services.renderer_25d import render_25d_video
 from app.services.renderer_3d import render_3d_explainer_video
@@ -29,7 +27,16 @@ def _process_job(job: dict) -> None:
         append_log(job_id, msg)
 
     try:
-        # Stage 1: Analyze reference video (claude-video + rea-video style via Gemini)
+        style = get_style(job.get("style_id") or "horor_kelir_25d") or {
+            "id": "default",
+            "name": "Default",
+            "system_prompt": "",
+            "camera_default": "push_in",
+            "lighting_default": "B",
+            "accent_color": "#38bdf8",
+            "bg_color": "#0b1120",
+        }
+
         update_job(
             job_id,
             status="analyzing",
@@ -46,17 +53,39 @@ def _process_job(job: dict) -> None:
             job_id,
             analysis_json=json.dumps(analysis, ensure_ascii=False),
             progress=35,
-            stage_label="Menyusun skrip & storyboard baru...",
+            stage_label=f"Menyusun skrip ({style['name']})...",
             status="scripting",
         )
 
-        # Stage 2: Generate new script + voiceover
         mode = job["render_mode"]
+        if mode == "breakdown_only":
+            plan = generate_25d_plan(
+                analysis=analysis,
+                topic_prompt=job["topic_prompt"],
+                target_seconds=job["target_seconds"],
+                style=style,
+                camera_style=job.get("camera_style", "auto"),
+            )
+            script_preview = "\n\n".join(
+                f"[{s['scene_id']} | {s['camera']}] {s['text']}"
+                for s in plan["segments"]
+            )
+            log("Mode Bedah Shot-by-Shot selesai tanpa render MP4.")
+            update_job(
+                job_id,
+                script_text=script_preview,
+                status="done",
+                progress=100,
+                stage_label="Analisis shot-by-shot & skrip selesai!",
+            )
+            return
+
         if mode == "3d_explainer":
             plan = generate_3d_explainer_plan(
                 analysis=analysis,
                 topic_prompt=job["topic_prompt"],
                 target_seconds=job["target_seconds"],
+                style=style,
             )
             full_text = " ".join(plan["lines"])
             script_preview = "\n".join(plan["lines"])
@@ -65,6 +94,8 @@ def _process_job(job: dict) -> None:
                 analysis=analysis,
                 topic_prompt=job["topic_prompt"],
                 target_seconds=job["target_seconds"],
+                style=style,
+                camera_style=job.get("camera_style", "auto"),
             )
             full_text = " ".join(
                 s["text"].replace("\n", " ") for s in plan["segments"]
@@ -80,20 +111,21 @@ def _process_job(job: dict) -> None:
             progress=50,
             stage_label="Membuat suara narasi (Edge-TTS)...",
         )
-        log(f"Menghasilkan voiceover ({job['voice_name']})...")
+        voice_rate = job.get("voice_rate", "+0%")
+        log(f"Menghasilkan voiceover ({job['voice_name']}, speed {voice_rate})...")
         voice_mp3 = job_dir / "voiceover.mp3"
         duration_sec, words = synthesize_voiceover(
-            full_text, job["voice_name"], voice_mp3
+            full_text, job["voice_name"], voice_mp3, rate=voice_rate
         )
         log(f"Voiceover selesai ({duration_sec:.1f} detik, {len(words)} kata).")
 
-        # Stage 3: Render final MP4
         update_job(
             job_id,
             status="rendering",
             progress=65,
-            stage_label=f"Merender video MP4 ({mode})...",
+            stage_label=f"Merender video MP4 ({style['name']})...",
         )
+        wm = job.get("watermark_text", "uinsuku.cloud")
         if mode == "3d_explainer":
             out_mp4 = render_3d_explainer_video(
                 job_dir=job_dir,
@@ -102,6 +134,7 @@ def _process_job(job: dict) -> None:
                 words=words,
                 duration_sec=duration_sec,
                 aspect_ratio=job["aspect_ratio"],
+                watermark_text=wm,
                 log_fn=log,
             )
         else:
@@ -111,6 +144,7 @@ def _process_job(job: dict) -> None:
                 voice_mp3=voice_mp3,
                 duration_sec=duration_sec,
                 aspect_ratio=job["aspect_ratio"],
+                watermark_text=wm,
                 log_fn=log,
             )
 

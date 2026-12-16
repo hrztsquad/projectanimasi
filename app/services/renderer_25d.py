@@ -27,6 +27,7 @@ def _has_nvenc() -> bool:
 def _build_timeline_py(
     *,
     title: str,
+    watermark_text: str,
     total_duration: float,
     segments: list[dict[str, Any]],
 ) -> str:
@@ -51,9 +52,10 @@ def _build_timeline_py(
         )
 
     safe_title = title.replace('"', '\\"')
+    safe_wm = watermark_text.replace('"', '\\"')
     return (
         f'TITLE_TEXT = "{safe_title}"\n'
-        f'WATERMARK_TEXT = "uinsuku.cloud"\n'
+        f'WATERMARK_TEXT = "{safe_wm}"\n'
         f"TOTAL_DURATION = {round(total_duration + 1.5, 2)}\n\n"
         "SUBTITLES = [\n" + "\n".join(sub_lines) + "\n]\n\n"
         "SCENES = [\n" + "\n".join(scene_lines) + "\n]\n"
@@ -63,7 +65,6 @@ def _build_timeline_py(
 def _mix_audio(voice_mp3: Path, assets_dir: Path, out_m4a: Path) -> None:
     amb = assets_dir / "sfx_0.mp3"
     if amb.exists():
-        # Mix voiceover with subtle looped horror ambience
         subprocess.run(
             [
                 "ffmpeg", "-y", "-v", "error",
@@ -96,6 +97,7 @@ def render_25d_video(
     voice_mp3: Path,
     duration_sec: float,
     aspect_ratio: str,
+    watermark_text: str = "uinsuku.cloud",
     log_fn=None,
 ) -> Path:
     work = job_dir / "render_25d"
@@ -108,6 +110,7 @@ def render_25d_video(
 
     timeline_code = _build_timeline_py(
         title=plan.get("title", "MESINVIDEO"),
+        watermark_text=watermark_text,
         total_duration=duration_sec,
         segments=plan["segments"],
     )
@@ -118,13 +121,11 @@ def render_25d_video(
 
     render_script = work / "render_video_25d.py"
     code = render_script.read_text(encoding="utf-8")
-
-    # Ensure output filename matches what we expect
     code = code.replace("pacilingan_25d_fjrx.mp4", "output_25d.mp4")
 
     if not _has_nvenc():
         if log_fn:
-            log_fn("GPU NVENC tidak terdeteksi, menggunakan CPU encoder libx264...")
+            log_fn("Menggunakan CPU encoder libx264...")
         code = code.replace(
             '"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0",',
             '"-c:v", "libx264", "-preset", "medium", "-crf", "20",',
@@ -133,7 +134,7 @@ def render_25d_video(
     render_script.write_text(code, encoding="utf-8")
 
     if log_fn:
-        log_fn("Merender frame animasi 2.5D menjadi MP4 (proses berjalan di background)...")
+        log_fn("Merender frame animasi 2.5D menjadi MP4...")
 
     proc = subprocess.run(
         ["python3", str(render_script)],

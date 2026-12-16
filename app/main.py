@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import shutil
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -19,7 +21,16 @@ from app.auth import (
     verify_password,
 )
 from app.config import BASE_DIR, settings
-from app.database import create_job, get_job, init_db, list_jobs
+from app.database import (
+    create_job,
+    create_style,
+    delete_style,
+    get_job,
+    get_style,
+    init_db,
+    list_jobs,
+    list_styles,
+)
 from app.worker import start_worker, stop_worker
 
 
@@ -43,6 +54,17 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 class LoginPayload(BaseModel):
     password: str
+
+
+class StylePayload(BaseModel):
+    name: str
+    render_mode: str = "25d_story"
+    description: str = ""
+    system_prompt: str
+    camera_default: str = "push_in"
+    lighting_default: str = "B"
+    accent_color: str = "#38bdf8"
+    bg_color: str = "#0b1120"
 
 
 @app.get("/api/health")
@@ -76,6 +98,71 @@ def logout(response: Response):
     return {"ok": True}
 
 
+# --- Style Manager Endpoints ---
+
+@app.get("/api/styles", dependencies=[Depends(require_auth)])
+def api_list_styles():
+    return {"styles": list_styles()}
+
+
+@app.post("/api/styles", dependencies=[Depends(require_auth)])
+def api_create_style(payload: StylePayload):
+    if payload.render_mode not in ("25d_story", "3d_explainer", "breakdown_only"):
+        raise HTTPException(status_code=400, detail="render_mode tidak valid.")
+    st = create_style(
+        name=payload.name.strip(),
+        render_mode=payload.render_mode,
+        description=payload.description.strip(),
+        system_prompt=payload.system_prompt.strip(),
+        camera_default=payload.camera_default,
+        lighting_default=payload.lighting_default,
+        accent_color=payload.accent_color,
+        bg_color=payload.bg_color,
+    )
+    return {"style": st}
+
+
+@app.post("/api/styles/upload", dependencies=[Depends(require_auth)])
+async def api_upload_style(
+    name: str = Form(...),
+    render_mode: str = Form("25d_story"),
+    skill_file: UploadFile = File(...),
+):
+    raw = await skill_file.read()
+    content = ""
+    fname = (skill_file.filename or "").lower()
+    if fname.endswith((".zip", ".skill")):
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                md_files = [n for n in z.namelist() if n.lower().endswith(".md")]
+                if not md_files:
+                    raise HTTPException(status_code=400, detail="File .skill/.zip tidak berisi file .md.")
+                # Prefer SKILL.md if present
+                target = next((n for n in md_files if n.endswith("SKILL.md")), md_files[0])
+                content = z.read(target).decode("utf-8", errors="replace")[:8000]
+        except zipfile.BadZipFile:
+            raise HTTPException(status_code=400, detail="File archive tidak valid.")
+    else:
+        content = raw.decode("utf-8", errors="replace")[:8000]
+
+    st = create_style(
+        name=name.strip(),
+        render_mode=render_mode,
+        description=f"Diimpor dari {skill_file.filename}",
+        system_prompt=content,
+    )
+    return {"style": st}
+
+
+@app.delete("/api/styles/{style_id}", dependencies=[Depends(require_auth)])
+def api_delete_style(style_id: str):
+    if not delete_style(style_id):
+        raise HTTPException(status_code=400, detail="Style bawaan tidak bisa dihapus atau ID tidak ditemukan.")
+    return {"ok": True}
+
+
+# --- Jobs Endpoints ---
+
 @app.get("/api/jobs", dependencies=[Depends(require_auth)])
 def api_list_jobs():
     return {"jobs": list_jobs(limit=30)}
@@ -93,13 +180,19 @@ def api_get_job(job_id: str):
 async def api_create_job(
     topic_prompt: str = Form(...),
     source_url: Optional[str] = Form(None),
-    render_mode: str = Form("25d_story"),
+    style_id: str = Form("horor_kelir_25d"),
+    render_mode: Optional[str] = Form(None),
     voice_name: str = Form("id-ID-ArdiNeural"),
+    voice_rate: str = Form("+0%"),
     aspect_ratio: str = Form("16:9"),
-    target_seconds: int = Form(45),
+    target_seconds: int = Form(0),
+    watermark_text: str = Form("uinsuku.cloud"),
+    camera_style: str = Form("auto"),
     video_file: Optional[UploadFile] = File(None),
 ):
-    if render_mode not in ("25d_story", "3d_explainer"):
+    style = get_style(style_id)
+    effective_mode = render_mode or (style["render_mode"] if style else "25d_story")
+    if effective_mode not in ("25d_story", "3d_explainer", "breakdown_only"):
         raise HTTPException(status_code=400, detail="render_mode tidak valid.")
     if aspect_ratio not in ("16:9", "9:16"):
         raise HTTPException(status_code=400, detail="aspect_ratio harus 16:9 atau 9:16.")
@@ -115,14 +208,20 @@ async def api_create_job(
         saved_file_path = str(dest)
 
     clean_url = source_url.strip() if source_url and source_url.strip() else None
+    clamped_secs = 0 if target_seconds <= 0 else max(15, min(900, target_seconds))
+
     job = create_job(
         source_url=clean_url,
         source_file=saved_file_path,
         topic_prompt=topic_prompt.strip(),
-        render_mode=render_mode,
+        render_mode=effective_mode,
         voice_name=voice_name,
         aspect_ratio=aspect_ratio,
-        target_seconds=max(15, min(300, target_seconds)),
+        target_seconds=clamped_secs,
+        style_id=style_id,
+        watermark_text=watermark_text.strip(),
+        voice_rate=voice_rate,
+        camera_style=camera_style,
     )
     return JSONResponse(status_code=202, content={"job": job})
 

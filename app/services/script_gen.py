@@ -12,7 +12,6 @@ import httpx
 
 from app.config import settings
 
-# Scene IDs supported natively by horror_25d/template/render_video_25d.py
 HORROR_25D_SCENES = [
     "banjar_road_1998",
     "aji_fajar_intro",
@@ -44,7 +43,7 @@ def _call_gemini_text(prompt: str) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.watch_gemini_model}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.7},
+        "generationConfig": {"temperature": 0.75},
     }
     with httpx.Client(timeout=180.0) as client:
         resp = client.post(url, headers={"x-goog-api-key": key}, json=payload)
@@ -62,27 +61,46 @@ def _extract_json(text: str) -> dict[str, Any]:
     return json.loads(m.group(0) if m else cleaned)
 
 
+def resolve_target_seconds(target_seconds: int, analysis: dict[str, Any]) -> int:
+    if target_seconds <= 0:
+        est = int(analysis.get("duration_estimate_sec") or 60)
+        return max(20, min(900, est))
+    return max(15, min(900, target_seconds))
+
+
 def generate_25d_plan(
     *,
     analysis: dict[str, Any],
     topic_prompt: str,
     target_seconds: int,
+    style: dict[str, Any],
+    camera_style: str = "auto",
 ) -> dict[str, Any]:
-    """Generate narration lines + scene directions for the 2.5D story renderer."""
-    approx_words = max(30, int(target_seconds * 2.3))
-    prompt = f"""Anda adalah penulis skrip & sutradara animasi 2.5D (menggunakan teknik cinematic-skills).
-Berdasarkan hasil bedah video referensi ini:
-{json.dumps(analysis, ensure_ascii=False)[:3500]}
+    """Generate narration lines + scene directions using active Style & cinematic-skills."""
+    secs = resolve_target_seconds(target_seconds, analysis)
+    approx_words = max(30, int(secs * 2.3))
+    cam_hint = (
+        f"Utamakan gerakan kamera '{camera_style}'."
+        if camera_style != "auto"
+        else "Variasikan gerakan kamera: pan_right, pan_left, push_in, slow_zoom, car_bump."
+    )
+    light_default = style.get("lighting_default", "B")
 
-Buatlah skrip REDUPLIKASI BARU dengan instruksi pengguna:
+    prompt = f"""Anda adalah penulis skrip & sutradara animasi 2.5D (cinematic-skills + style '{style['name']}').
+Aturan Style Khusus:
+{style['system_prompt']}
+
+Berdasarkan hasil bedah video referensi ini:
+{json.dumps(analysis, ensure_ascii=False)[:4000]}
+
+Buatlah skrip REDUPLIKASI BARU sesuai instruksi pengguna:
 "{topic_prompt}"
 
-Target durasi: sekitar {target_seconds} detik (sekitar {approx_words} kata total, kalimat pendek & dramatis untuk subtitle maksimal 2 baris).
-Pilih `scene_id` HANYA dari daftar berikut yang paling sesuai suasana:
+Target durasi: sekitar {secs} detik (sekitar {approx_words} kata total, kalimat pendek & dramatis untuk subtitle maksimal 2 baris).
+{cam_hint}
+Default lighting style ini: "{light_default}" (A=hangat, B=malam gelap, C=dingin mencekam, D=klimaks).
+Pilih `scene_id` HANYA dari daftar berikut:
 {json.dumps(HORROR_25D_SCENES)}
-
-Pilihan `lighting`: "A" (hangat/desa), "B" (malam gelap/tegang), "C" (dingin/mencekam), "D" (klimaks).
-Pilihan `camera`: "pan_right", "pan_left", "push_in", "slow_zoom", "car_bump".
 
 Kembalikan HANYA JSON valid:
 {{
@@ -91,8 +109,8 @@ Kembalikan HANYA JSON valid:
     {{
       "text": "Kalimat narasi singkat\\nmaksimal dua baris.",
       "scene_id": "banjar_road_1998",
-      "lighting": "B",
-      "camera": "push_in"
+      "lighting": "{light_default}",
+      "camera": "{style.get('camera_default', 'push_in')}"
     }}
   ]
 }}"""
@@ -108,17 +126,24 @@ def generate_3d_explainer_plan(
     analysis: dict[str, Any],
     topic_prompt: str,
     target_seconds: int,
+    style: dict[str, Any],
 ) -> dict[str, Any]:
-    """Generate script lines + a self-contained Three.js shot.html for realistic-3d-explainers."""
-    approx_words = max(25, int(target_seconds * 2.5))
-    prompt = f"""Anda adalah penulis skrip & 3D Technical Artist (Three.js + realistic-3d-explainers + cinematic-skills).
-Berdasarkan hasil bedah video referensi:
-{json.dumps(analysis, ensure_ascii=False)[:3000]}
+    """Generate script lines + custom Three.js scene code tailored to the reference video."""
+    secs = resolve_target_seconds(target_seconds, analysis)
+    approx_words = max(25, int(secs * 2.4))
+    prompt = f"""Anda adalah penulis skrip & 3D Technical Artist (Three.js r170 + realistic-3d-explainers).
+Aturan Style:
+{style['system_prompt']}
 
-Buatlah skrip explainer BARU untuk topik:
+Hasil bedah video referensi:
+{json.dumps(analysis, ensure_ascii=False)[:3500]}
+
+Buatlah skrip explainer BARU + kode Three.js 3D yang menggambarkan karakter/objek dari video referensi sesuai instruksi:
 "{topic_prompt}"
 
-Target durasi: {target_seconds} detik (~{approx_words} kata, 1 kalimat pendek per baris).
+Target durasi: {secs} detik (~{approx_words} kata, 1 kalimat pendek per baris).
+Untuk `threejs_setup_code`, tulis kode JavaScript body yang menerima variabel `(THREE, heroGroup)` dan menambahkan Mesh/Group 3D (gunakan geometri standar Three.js seperti BoxGeometry, SphereGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, MeshStandardMaterial) ke `heroGroup`, serta mengembalikan fungsi `return (t, p) => {{ ... }};` untuk animasi tiap frame (t=detik, p=0..1). JANGAN gunakan import atau fetch eksternal.
+
 Kembalikan HANYA JSON valid:
 {{
   "title": "Judul Singkat",
@@ -126,9 +151,9 @@ Kembalikan HANYA JSON valid:
     "Baris narasi 1 yang singkat dan kuat.",
     "Baris narasi 2 menjelaskan mekanismenya."
   ],
-  "accent_color": "#38bdf8",
-  "bg_color": "#0b1120",
-  "theme_objects": "penjelasan singkat objek 3D yang relevan"
+  "accent_color": "{style.get('accent_color', '#38bdf8')}",
+  "bg_color": "{style.get('bg_color', '#0b1120')}",
+  "threejs_setup_code": "const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1), new THREE.MeshStandardMaterial({{color: 0x38bdf8, roughness: 0.3}})); heroGroup.add(body); return (t, p) => {{ heroGroup.rotation.y = t * 0.6; }};"
 }}"""
     raw = _call_gemini_text(prompt)
     plan = _extract_json(raw)
@@ -137,8 +162,8 @@ Kembalikan HANYA JSON valid:
     return plan
 
 
-async def _tts_async(text: str, voice: str, out_mp3: Path) -> list[dict[str, Any]]:
-    communicate = edge_tts.Communicate(text, voice, rate="+0%", boundary="WordBoundary")
+async def _tts_async(text: str, voice: str, rate: str, out_mp3: Path) -> list[dict[str, Any]]:
+    communicate = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
     audio_bytes = bytearray()
     words: list[dict[str, Any]] = []
     async for chunk in communicate.stream():
@@ -152,10 +177,12 @@ async def _tts_async(text: str, voice: str, out_mp3: Path) -> list[dict[str, Any
     return words
 
 
-def synthesize_voiceover(text: str, voice: str, out_mp3: Path) -> tuple[float, list[dict[str, Any]]]:
+def synthesize_voiceover(
+    text: str, voice: str, out_mp3: Path, rate: str = "+0%"
+) -> tuple[float, list[dict[str, Any]]]:
     """Generate MP3 voiceover with Edge TTS and return (duration_sec, word_timings)."""
     raw_mp3 = out_mp3.with_suffix(".raw.mp3")
-    words = asyncio.run(_tts_async(text, voice, raw_mp3))
+    words = asyncio.run(_tts_async(text, voice, rate, raw_mp3))
     subprocess.run(
         [
             "ffmpeg", "-y", "-v", "error",

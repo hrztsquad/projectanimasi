@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MesinVideo — uinsuku.cloud</title>
+  <title>MesinVideo v2.0 — uinsuku.cloud</title>
   <style>
     :root {
       --bg: #090d16;
@@ -27,9 +27,9 @@
       line-height: 1.5;
     }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 24px; border-bottom: 1px solid var(--border);
-      background: rgba(17,24,39,0.85); backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 12px 24px; border-bottom: 1px solid var(--border);
+      background: rgba(17,24,39,0.9); backdrop-filter: blur(8px);
       position: sticky; top: 0; z-index: 20;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
@@ -37,26 +37,34 @@
       font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
       background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.35);
     }
-    .container { max-width: 1120px; margin: 24px auto; padding: 0 18px; }
-    .grid { display: grid; grid-template-columns: 420px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .nav-tabs { display: flex; gap: 8px; align-items: center; }
+    .tab-btn {
+      background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+      padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: rgba(56,189,248,0.15); color: var(--accent); border-color: var(--accent);
+    }
+    .container { max-width: 1180px; margin: 22px auto; padding: 0 18px; }
+    .grid { display: grid; grid-template-columns: 450px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 940px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 12px; padding: 20px;
     }
     h2 { margin: 0 0 14px 0; font-size: 1.05rem; color: #fff; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 11px 0 4px; font-weight: 600; }
     input, select, textarea {
-      width: 100%; padding: 10px 12px; border-radius: 8px;
+      width: 100%; padding: 9px 11px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-      font-size: 0.9rem; outline: none;
+      font-size: 0.88rem; outline: none;
     }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-    textarea { resize: vertical; min-height: 86px; }
+    textarea { resize: vertical; min-height: 82px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     button {
       cursor: pointer; border: none; border-radius: 8px; font-weight: 600;
-      padding: 11px 16px; font-size: 0.9rem; transition: opacity .15s;
+      padding: 10px 15px; font-size: 0.88rem; transition: opacity .15s;
     }
     button:hover { opacity: 0.9; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -66,15 +74,23 @@
     }
     .btn-ghost {
       background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
-      padding: 7px 12px; font-size: 0.82rem;
+      padding: 7px 12px; font-size: 0.8rem;
     }
-    .job-item {
+    .btn-danger {
+      background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.35);
+      padding: 5px 10px; font-size: 0.76rem;
+    }
+    .style-desc {
+      font-size: 0.78rem; color: var(--accent); background: rgba(56,189,248,0.08);
+      border: 1px solid rgba(56,189,248,0.2); border-radius: 6px; padding: 7px 10px; margin-top: 6px;
+    }
+    .job-item, .style-item {
       border: 1px solid var(--border); background: var(--panel-2);
       border-radius: 10px; padding: 14px; margin-bottom: 12px;
     }
     .job-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .badge {
-      font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
       text-transform: uppercase;
     }
     .st-queued { background: rgba(148,163,184,0.15); color: var(--muted); }
@@ -90,25 +106,30 @@
     }
     .logs {
       background: #070b12; border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px; font-family: ui-monospace, monospace; font-size: 0.76rem;
-      color: #cbd5e1; max-height: 140px; overflow-y: auto; white-space: pre-wrap; margin-top: 8px;
+      padding: 10px; font-family: ui-monospace, monospace; font-size: 0.75rem;
+      color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap; margin-top: 6px;
     }
     video { width: 100%; border-radius: 8px; margin-top: 10px; background: #000; max-height: 360px; }
     .login-box { max-width: 380px; margin: 90px auto; }
     .hidden { display: none !important; }
-    .err { color: var(--red); font-size: 0.84rem; margin-top: 8px; }
+    .err { color: var(--red); font-size: 0.82rem; margin-top: 8px; }
+    .ok-msg { color: var(--green); font-size: 0.82rem; margin-top: 8px; }
     .dl-link {
       display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 8px;
-      background: var(--green); color: #052e16; font-weight: 700; text-decoration: none; font-size: 0.85rem;
+      background: var(--green); color: #052e16; font-weight: 700; text-decoration: none; font-size: 0.84rem;
     }
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="brand">
-      🎬 MesinVideo Studio <span class="pill">uinsuku.cloud/mesinvideo</span>
+      🎬 MesinVideo Studio <span class="pill">v2.0 · uinsuku.cloud</span>
     </div>
-    <button id="logoutBtn" class="btn-ghost hidden" onclick="logout()">Keluar</button>
+    <div id="navBar" class="nav-tabs hidden">
+      <button id="tabStudioBtn" class="tab-btn active" onclick="switchTab('studio')">Studio Produksi</button>
+      <button id="tabStyleBtn" class="tab-btn" onclick="switchTab('styles')">Style Manager (+ Tambah)</button>
+      <button class="btn-ghost" onclick="logout()">Keluar</button>
+    </div>
   </div>
 
   <div id="loginView" class="container login-box hidden">
@@ -124,7 +145,7 @@
     </div>
   </div>
 
-  <div id="appView" class="container hidden">
+  <div id="studioView" class="container hidden">
     <div class="grid">
       <div class="card">
         <h2>Buat Video Reduplikasi Baru</h2>
@@ -135,15 +156,27 @@
           <label>Atau Upload Video Referensi (opsional)</label>
           <input id="videoFile" type="file" accept="video/*" />
 
+          <label>Pilih Style &amp; Engine Output</label>
+          <select id="styleSelect" onchange="onStyleChange()"></select>
+          <div id="styleDescBox" class="style-desc"></div>
+
           <label>Instruksi &amp; Topik Reduplikasi *</label>
-          <textarea id="topicPrompt" required placeholder="Contoh: Buat ulang video ini dengan gaya horor Indonesia tentang penjaga pos ronda tengah malam, durasi padat dan menegangkan."></textarea>
+          <textarea id="topicPrompt" required placeholder="Contoh: Buat ulang video ini sesuai karakter/alur aslinya dengan narasi bahasa Indonesia yang menegangkan."></textarea>
 
           <div class="row-2">
             <div>
-              <label>Mode Render</label>
-              <select id="renderMode">
-                <option value="25d_story">2.5D Story / Horor</option>
-                <option value="3d_explainer">3D Explainer (Three.js)</option>
+              <label>Target Durasi</label>
+              <select id="targetSeconds">
+                <option value="0" selected>Auto (Ikuti Video Asli)</option>
+                <option value="30">30 detik</option>
+                <option value="60">1 menit (60s)</option>
+                <option value="90">1.5 menit (90s)</option>
+                <option value="120">2 menit (120s)</option>
+                <option value="180">3 menit (180s)</option>
+                <option value="300">5 menit (300s)</option>
+                <option value="480">8 menit (480s)</option>
+                <option value="600">10 menit (600s)</option>
+                <option value="900">15 menit (900s)</option>
               </select>
             </div>
             <div>
@@ -166,13 +199,31 @@
               </select>
             </div>
             <div>
-              <label>Target Durasi (detik)</label>
-              <select id="targetSeconds">
-                <option value="30">30 detik</option>
-                <option value="45" selected>45 detik</option>
-                <option value="60">60 detik</option>
-                <option value="90">90 detik</option>
+              <label>Kecepatan Suara</label>
+              <select id="voiceRate">
+                <option value="-10%">Lambat (-10%)</option>
+                <option value="+0%" selected>Normal (+0%)</option>
+                <option value="+10%">Cepat (+10%)</option>
+                <option value="+20%">Lebih Cepat (+20%)</option>
               </select>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div>
+              <label>Gaya Kamera (Cinematic)</label>
+              <select id="cameraStyle">
+                <option value="auto">Auto (Shot-Director)</option>
+                <option value="push_in">Push In (Mendekat)</option>
+                <option value="pan_right">Pan Right</option>
+                <option value="pan_left">Pan Left</option>
+                <option value="slow_zoom">Slow Zoom</option>
+                <option value="car_bump">Car Bump / Handheld</option>
+              </select>
+            </div>
+            <div>
+              <label>Watermark / Brand</label>
+              <input id="watermarkText" type="text" value="uinsuku.cloud" placeholder="Kosongkan jika tanpa watermark" />
             </div>
           </div>
 
@@ -191,24 +242,97 @@
     </div>
   </div>
 
+  <div id="stylesView" class="container hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>+ Tambah Style Baru</h2>
+        <form onsubmit="createCustomStyle(event)">
+          <label>Nama Style *</label>
+          <input id="stName" type="text" required placeholder="Misal: Dokumenter Sejarah Gelap" />
+
+          <label>Engine Renderer</label>
+          <select id="stMode">
+            <option value="25d_story">2.5D Story / Parallax (Cepat di CPU)</option>
+            <option value="3d_explainer">3D Explainer (Three.js Dinamis)</option>
+            <option value="breakdown_only">Bedah Shot-by-Shot Saja (Tanpa Render)</option>
+          </select>
+
+          <label>Deskripsi Singkat</label>
+          <input id="stDesc" type="text" placeholder="Penjelasan singkat gaya ini..." />
+
+          <label>Aturan / System Prompt Style *</label>
+          <textarea id="stPrompt" required placeholder="Tuliskan aturan gaya narasi, pacing, visual, atau style bible Anda..."></textarea>
+
+          <div class="row-2">
+            <div>
+              <label>Warna Aksen</label>
+              <input id="stAccent" type="color" value="#38bdf8" style="height:40px;padding:4px;" />
+            </div>
+            <div>
+              <label>Warna Background (3D)</label>
+              <input id="stBg" type="color" value="#0b1120" style="height:40px;padding:4px;" />
+            </div>
+          </div>
+          <button class="btn-primary" type="submit">Simpan Style Baru</button>
+          <div id="stMsg" class="ok-msg"></div>
+        </form>
+
+        <hr style="border-color:var(--border);margin:20px 0;" />
+        <h2>Impor dari File `.skill` / `.md` / `.zip`</h2>
+        <form onsubmit="uploadSkillStyle(event)">
+          <label>Nama Style *</label>
+          <input id="upStName" type="text" required placeholder="Misal: Skill Custom Saya" />
+          <label>Engine Renderer</label>
+          <select id="upStMode">
+            <option value="25d_story">2.5D Story / Parallax</option>
+            <option value="3d_explainer">3D Explainer (Three.js)</option>
+            <option value="breakdown_only">Bedah Shot Saja</option>
+          </select>
+          <label>Pilih File (.md, .skill, .zip)</label>
+          <input id="upStFile" type="file" accept=".md,.skill,.zip" required />
+          <button class="btn-primary" type="submit">Impor Style</button>
+          <div id="upStMsg" class="ok-msg"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Daftar Style Tersedia</h2>
+        <div id="stylesList">Memuat daftar style...</div>
+      </div>
+    </div>
+  </div>
+
 <script>
 const BASE = window.location.pathname.replace(/\/$/, "");
 let pollTimer = null;
+let STYLES_CACHE = [];
 
 function api(path) { return `${BASE}${path}`; }
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function switchTab(tab) {
+  document.getElementById("studioView").classList.toggle("hidden", tab !== "studio");
+  document.getElementById("stylesView").classList.toggle("hidden", tab !== "styles");
+  document.getElementById("tabStudioBtn").classList.toggle("active", tab === "studio");
+  document.getElementById("tabStyleBtn").classList.toggle("active", tab === "styles");
+}
 
 async function checkAuth() {
   const r = await fetch(api("/api/me"));
   const d = await r.json();
   if (d.authenticated) {
     document.getElementById("loginView").classList.add("hidden");
-    document.getElementById("appView").classList.remove("hidden");
-    document.getElementById("logoutBtn").classList.remove("hidden");
-    loadJobs();
+    document.getElementById("navBar").classList.remove("hidden");
+    switchTab("studio");
+    await loadStyles();
+    await loadJobs();
   } else {
     document.getElementById("loginView").classList.remove("hidden");
-    document.getElementById("appView").classList.add("hidden");
-    document.getElementById("logoutBtn").classList.add("hidden");
+    document.getElementById("studioView").classList.add("hidden");
+    document.getElementById("stylesView").classList.add("hidden");
+    document.getElementById("navBar").classList.add("hidden");
   }
 }
 
@@ -235,6 +359,92 @@ async function logout() {
   checkAuth();
 }
 
+async function loadStyles() {
+  const r = await fetch(api("/api/styles"));
+  if (!r.ok) return;
+  const d = await r.json();
+  STYLES_CACHE = d.styles || [];
+
+  const sel = document.getElementById("styleSelect");
+  const prev = sel.value;
+  sel.innerHTML = STYLES_CACHE.map(s =>
+    `<option value="${esc(s.id)}">${esc(s.name)} [${esc(s.render_mode)}]</option>`
+  ).join("");
+  if (prev && STYLES_CACHE.some(s => s.id === prev)) sel.value = prev;
+  onStyleChange();
+
+  const list = document.getElementById("stylesList");
+  list.innerHTML = STYLES_CACHE.map(s => `
+    <div class="style-item">
+      <div class="job-head">
+        <strong>${esc(s.name)}</strong>
+        <div>
+          <span class="badge st-queued">${esc(s.render_mode)}</span>
+          ${s.is_builtin ? `<span class="badge st-done">Bawaan</span>` : `<button class="btn-danger" onclick="delStyle('${esc(s.id)}')">Hapus</button>`}
+        </div>
+      </div>
+      <div style="font-size:0.82rem;color:var(--muted);margin-top:4px;">${esc(s.description)}</div>
+      <details style="margin-top:6px;">
+        <summary style="font-size:0.76rem;color:var(--accent);cursor:pointer;">Lihat Aturan Prompt</summary>
+        <div class="logs">${esc(s.system_prompt)}</div>
+      </details>
+    </div>
+  `).join("");
+}
+
+function onStyleChange() {
+  const id = document.getElementById("styleSelect").value;
+  const st = STYLES_CACHE.find(s => s.id === id);
+  document.getElementById("styleDescBox").textContent = st ? st.description : "";
+}
+
+async function createCustomStyle(e) {
+  e.preventDefault();
+  const msg = document.getElementById("stMsg");
+  msg.textContent = "";
+  const r = await fetch(api("/api/styles"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: document.getElementById("stName").value,
+      render_mode: document.getElementById("stMode").value,
+      description: document.getElementById("stDesc").value,
+      system_prompt: document.getElementById("stPrompt").value,
+      accent_color: document.getElementById("stAccent").value,
+      bg_color: document.getElementById("stBg").value,
+    })
+  });
+  if (r.ok) {
+    e.target.reset();
+    msg.textContent = "Style baru berhasil disimpan!";
+    await loadStyles();
+  }
+}
+
+async function uploadSkillStyle(e) {
+  e.preventDefault();
+  const msg = document.getElementById("upStMsg");
+  msg.textContent = "";
+  const fd = new FormData();
+  fd.append("name", document.getElementById("upStName").value);
+  fd.append("render_mode", document.getElementById("upStMode").value);
+  fd.append("skill_file", document.getElementById("upStFile").files[0]);
+  const r = await fetch(api("/api/styles/upload"), { method: "POST", body: fd });
+  if (r.ok) {
+    e.target.reset();
+    msg.textContent = "Skill berhasil diimpor sebagai style!";
+    await loadStyles();
+  } else {
+    const err = await r.json().catch(() => ({}));
+    msg.textContent = err.detail || "Gagal mengimpor file.";
+  }
+}
+
+async function delStyle(id) {
+  await fetch(api("/api/styles/" + id), { method: "DELETE" });
+  await loadStyles();
+}
+
 async function submitJob(e) {
   e.preventDefault();
   const btn = document.getElementById("submitBtn");
@@ -249,9 +459,12 @@ async function submitJob(e) {
     if (url) fd.append("source_url", url);
     const fileInput = document.getElementById("videoFile");
     if (fileInput.files.length > 0) fd.append("video_file", fileInput.files[0]);
-    fd.append("render_mode", document.getElementById("renderMode").value);
+    fd.append("style_id", document.getElementById("styleSelect").value);
     fd.append("aspect_ratio", document.getElementById("aspectRatio").value);
     fd.append("voice_name", document.getElementById("voiceName").value);
+    fd.append("voice_rate", document.getElementById("voiceRate").value);
+    fd.append("camera_style", document.getElementById("cameraStyle").value);
+    fd.append("watermark_text", document.getElementById("watermarkText").value);
     fd.append("target_seconds", document.getElementById("targetSeconds").value);
 
     const r = await fetch(api("/api/jobs"), { method: "POST", body: fd });
@@ -259,7 +472,8 @@ async function submitJob(e) {
       const d = await r.json().catch(() => ({}));
       throw new Error(d.detail || "Gagal membuat job");
     }
-    document.getElementById("jobForm").reset();
+    document.getElementById("sourceUrl").value = "";
+    document.getElementById("videoFile").value = "";
     await loadJobs();
   } catch (err) {
     errEl.textContent = err.message;
@@ -267,10 +481,6 @@ async function submitJob(e) {
     btn.disabled = false;
     btn.textContent = "Proses di Background Queue";
   }
-}
-
-function esc(s) {
-  return String(s || "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 async function loadJobs() {
@@ -286,11 +496,17 @@ async function loadJobs() {
   let hasActive = false;
   list.innerHTML = jobs.map(j => {
     if (["queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
-    const videoHtml = j.status === "done"
+    const videoHtml = (j.status === "done" && j.output_mp4)
       ? `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
          <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`
       : "";
     const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
+    const scriptHtml = j.script_text
+      ? `<details style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Lihat Skrip &amp; Shot Plan</summary><div class="logs">${esc(j.script_text)}</div></details>`
+      : "";
+    const analysisHtml = j.analysis
+      ? `<details style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Bedah Shot (rea-video)</summary><div class="logs">${esc(JSON.stringify(j.analysis, null, 2))}</div></details>`
+      : "";
     return `
       <div class="job-item">
         <div class="job-head">
@@ -302,7 +518,9 @@ async function loadJobs() {
         <div style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
         ${errHtml}
         ${videoHtml}
-        ${j.logs ? `<details style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Log Proses</summary><div class="logs">${esc(j.logs)}</div></details>` : ""}
+        ${scriptHtml}
+        ${analysisHtml}
+        ${j.logs ? `<details style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Log Proses</summary><div class="logs">${esc(j.logs)}</div></details>` : ""}
       </div>
     `;
   }).join("");
