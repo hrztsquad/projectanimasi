@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -277,13 +278,29 @@ def analyze_reference_video(
 
         if log_fn:
             log_fn("Membedah struktur shot, hook, dan narasi video dengan Gemini...")
-        res = cv_gemini.ask(
-            video_ref,
-            f"{ANALYSIS_PROMPT}\n\nKonteks reduplikasi pengguna: {topic_prompt}",
-            model=settings.watch_gemini_model,
-            key=key,
-            timeout=600,
-        )
+        models = [settings.watch_gemini_model, "gemini-3.7-flash", "gemini-3.5-flash-lite"]
+        waits = [4, 8, 15]
+        res = None
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            mdl = models[min(attempt, len(models) - 1)]
+            try:
+                res = cv_gemini.ask(
+                    video_ref,
+                    f"{ANALYSIS_PROMPT}\n\nKonteks reduplikasi pengguna: {topic_prompt}",
+                    model=mdl,
+                    key=key,
+                    timeout=600,
+                )
+                break
+            except (Exception, SystemExit) as exc:
+                last_exc = exc
+                if attempt < 3:
+                    if log_fn:
+                        log_fn(f"Gemini ({mdl}) sibuk ({exc}), mencoba ulang dalam {waits[attempt]}s...")
+                    time.sleep(waits[attempt])
+                    continue
+                raise RuntimeError(f"Analisis Gemini gagal setelah 4x percobaan: {last_exc}")
         parsed = _extract_json(res["text"])
         parsed["duration_estimate_sec"] = exact_dur
         return parsed

@@ -7,6 +7,7 @@ import math
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -43,17 +44,33 @@ def _call_gemini_text(prompt: str) -> str:
     key = settings.gemini_api_key
     if not key:
         raise RuntimeError("GEMINI_API_KEY belum diatur di file .env")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.watch_gemini_model}:generateContent"
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.75},
-    }
-    with httpx.Client(timeout=180.0) as client:
-        resp = client.post(url, headers={"x-goog-api-key": key}, json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-    parts = data["candidates"][0]["content"]["parts"]
-    return "".join(p.get("text", "") for p in parts)
+    models = [settings.watch_gemini_model, "gemini-3.7-flash", "gemini-3.5-flash-lite"]
+    waits = [3, 7, 15]
+    last_err: Exception | None = None
+    for attempt in range(4):
+        model = models[min(attempt, len(models) - 1)]
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.75},
+        }
+        try:
+            with httpx.Client(timeout=180.0) as client:
+                resp = client.post(url, headers={"x-goog-api-key": key}, json=payload)
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                    time.sleep(waits[attempt])
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+            parts = data["candidates"][0]["content"]["parts"]
+            return "".join(p.get("text", "") for p in parts)
+        except Exception as exc:
+            last_err = exc
+            if attempt < 3:
+                time.sleep(waits[attempt])
+                continue
+            raise
+    raise RuntimeError(f"Gemini API gagal setelah retry: {last_err}")
 
 
 def _extract_json(text: str) -> dict[str, Any]:
