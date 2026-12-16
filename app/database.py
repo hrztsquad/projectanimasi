@@ -387,13 +387,14 @@ def get_job(job_id: str) -> Optional[dict[str, Any]]:
         if not row:
             return None
         d = dict(row)
-        if d.get("analysis_json"):
-            try:
-                d["analysis"] = json.loads(d["analysis_json"])
-            except Exception:
-                d["analysis"] = None
-        else:
-            d["analysis"] = None
+        for jcol, key in (("analysis_json", "analysis"), ("outputs_json", "outputs")):
+            if d.get(jcol):
+                try:
+                    d[key] = json.loads(d[jcol])
+                except Exception:
+                    d[key] = None
+            else:
+                d[key] = None
         return d
 
 
@@ -405,13 +406,17 @@ def list_jobs(limit: int = 30) -> list[dict[str, Any]]:
         result = []
         for r in rows:
             d = dict(r)
-            if d.get("analysis_json"):
-                try:
-                    d["analysis"] = json.loads(d["analysis_json"])
-                except Exception:
-                    d["analysis"] = None
+            for jcol, key in (("analysis_json", "analysis"), ("outputs_json", "outputs")):
+                if d.get(jcol):
+                    try:
+                        d[key] = json.loads(d[jcol])
+                    except Exception:
+                        d[key] = None
+                else:
+                    d[key] = None
             d.pop("analysis_json", None)
             d.pop("plan_json", None)
+            d.pop("outputs_json", None)
             result.append(d)
         return result
 
