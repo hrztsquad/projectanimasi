@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -7,7 +8,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from app.config import BASE_DIR
+import httpx
+
+from app.config import BASE_DIR, settings
 
 EXPLAINER_DIR = BASE_DIR / "engines" / "explainer_3d" / "realistic-3d-explainers"
 
@@ -266,13 +269,46 @@ def render_3d_explainer_video(
         raise RuntimeError(f"Tidak ditemukan {render_mjs}")
     _ensure_render_mjs_sandbox_flag(render_mjs)
 
-    if log_fn:
-        log_fn("Merender animasi 3D Three.js via headless Chromium + FFmpeg...")
-
     env = {**os.environ}
     browser = _find_browser()
     if browser:
         env["R3D_BROWSER"] = browser
+
+    # Pilar ke-5: Auto-QA Still Check sebelum render penuh
+    if log_fn:
+        log_fn("Auto-QA (Web App Testing): Mengambil still frame 1.5s untuk verifikasi visual 3D...")
+    still_proc = subprocess.run(
+        ["node", str(render_mjs), str(proj), "--stills", "1.5"],
+        cwd=str(engine_dir),
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    still_jpg = build / "still_1.50.jpg"
+    if still_proc.returncode == 0 and still_jpg.exists() and settings.gemini_api_key:
+        try:
+            b64 = base64.b64encode(still_jpg.read_bytes()).decode("ascii")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.watch_gemini_model}:generateContent"
+            qa_payload = {
+                "contents": [{
+                    "parts": [
+                        {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                        {"text": "Periksa frame preview 3D ini singkat (1 kalimat bahasa Indonesia): apakah objek 3D, pencahayaan, dan teks judul terlihat jelas dan layak dirender penuh?"},
+                    ]
+                }]
+            }
+            with httpx.Client(timeout=30.0) as client:
+                qr = client.post(url, headers={"x-goog-api-key": settings.gemini_api_key}, json=qa_payload)
+                if qr.status_code == 200:
+                    qa_text = qr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if log_fn:
+                        log_fn(f"Auto-QA Gemini Vision: {qa_text}")
+        except Exception as qa_exc:
+            if log_fn:
+                log_fn(f"Auto-QA dilewati ({qa_exc}), lanjut render penuh...")
+
+    if log_fn:
+        log_fn("Merender animasi 3D Three.js via headless Chromium + FFmpeg...")
 
     proc = subprocess.run(
         ["node", str(render_mjs), str(proj), "--out", "video.mp4"],

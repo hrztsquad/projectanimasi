@@ -36,21 +36,87 @@ BUILTIN_STYLES = [
         "bg_color": "#14110f",
     },
     {
-        "id": "3d_explainer_pro",
-        "name": "3D Explainer Dinamis (Three.js)",
+        "id": "viral_stickman_3d",
+        "name": "3D Stickman Storytelling (Rick's Clips)",
         "render_mode": "3d_explainer",
-        "description": "Animasi 3D Three.js dinamis yang disesuaikan dengan karakter/objek video referensi + subtitle kata-per-kata.",
-        "system_prompt": "Buat skrip explainer padat (~2.5 kata/detik) dan rancang objek 3D Three.js yang merepresentasikan konsep/karakter utama secara visual.",
+        "description": "Karakter stickman 3D ekspresif dengan latar minimalis kontras tinggi & komedi/storytelling cepat.",
+        "system_prompt": "Gaya Rick's Clips: buat karakter stickman 3D dari SphereGeometry (kepala) + CylinderGeometry (badan, lengan, kaki) yang bergerak/melompat dinamis di Three.js. Narasi cepat, punchy, dan menghibur.",
+        "camera_default": "push_in",
+        "lighting_default": "bright",
+        "accent_color": "#facc15",
+        "bg_color": "#0f172a",
+    },
+    {
+        "id": "viral_vox_netflix",
+        "name": "3D Dokumenter Infografis (Netflix / Vox)",
+        "render_mode": "3d_explainer",
+        "description": "Gaya dokumenter editorial dengan blok data 3D, peta/grid berlayer, dan tipografi tegas.",
+        "system_prompt": "Gaya Netflix/Vox: buat visualisasi data 3D (batang grafik, bidang peta/papan berlapis, garis penghubung) di Three.js. Narasi investigatif, informatif, dan terstruktur.",
+        "camera_default": "pan_right",
+        "lighting_default": "bright",
+        "accent_color": "#ef4444",
+        "bg_color": "#111318",
+    },
+    {
+        "id": "viral_pixel_3d",
+        "name": "3D Voxel / Pixel Edukasi",
+        "render_mode": "3d_explainer",
+        "description": "Dunia blok/voxel 3D warna-warni ala pixel art 3D untuk penjelasan konsep edukatif.",
+        "system_prompt": "Gaya Pixel 3D Voxel: bangun seluruh objek dari susunan kubus BoxGeometry (voxel) berwarna cerah di Three.js. Narasi edukatif, mudah dicerna, dan teratur.",
+        "camera_default": "slow_zoom",
+        "lighting_default": "bright",
+        "accent_color": "#22d3ee",
+        "bg_color": "#0c1424",
+    },
+    {
+        "id": "viral_roblox_story",
+        "name": "3D Blocky Avatar (Gaya Roblox)",
+        "render_mode": "3d_explainer",
+        "description": "Karakter kotak-kotak blocky 3D dengan warna cerah dan alur cerita dramatis/seru.",
+        "system_prompt": "Gaya Roblox 3D: buat karakter blocky (kepala silinder/kotak, torso kotak, lengan & kaki kotak warna kontras) di Three.js dengan animasi jalan/aksi. Narasi seru penuh twist.",
+        "camera_default": "pan_left",
+        "lighting_default": "bright",
+        "accent_color": "#3b82f6",
+        "bg_color": "#10192b",
+    },
+    {
+        "id": "viral_zack_explainer",
+        "name": "3D Mekanik & Anatomi (Zack D. Films)",
+        "render_mode": "3d_explainer",
+        "description": "Penjelasan visual cara kerja mesin/tubuh/kejadian secara detail, tajam, dan cepat.",
+        "system_prompt": "Gaya Zack D. Films: langsung masuk ke inti masalah di kalimat pertama tanpa basa-basi. Buat model 3D komponen mekanik/anatomi yang saling berinteraksi di Three.js.",
+        "camera_default": "push_in",
+        "lighting_default": "bright",
+        "accent_color": "#f97316",
+        "bg_color": "#0b0f17",
+    },
+    {
+        "id": "viral_fern_doc",
+        "name": "3D Misteri & Investigasi (Gaya Fern)",
+        "render_mode": "3d_explainer",
+        "description": "Atmosfer gelap, misterius, dan sinematik dengan sorotan lampu dramatis untuk kisah investigasi.",
+        "system_prompt": "Gaya Fern: atmosfer gelap berkabut, pencahayaan dramatis kontras tinggi, objek 3D siluet/monolit misterius di Three.js. Narasi tenang namun menegangkan.",
+        "camera_default": "slow_zoom",
+        "lighting_default": "C",
+        "accent_color": "#a855f7",
+        "bg_color": "#06080f",
+    },
+    {
+        "id": "viral_zela_cinematic",
+        "name": "3D Sinematik Modern (Zela Studio)",
+        "render_mode": "3d_explainer",
+        "description": "Visual 3D elegan, bersih, metalik/kaca dengan gerakan kamera sinematik halus.",
+        "system_prompt": "Gaya Zela Studio: komposisi minimalis premium, material metalik/glossy elegan di Three.js, gerakan kamera halus. Narasi inspiratif & modern.",
         "camera_default": "push_in",
         "lighting_default": "bright",
         "accent_color": "#38bdf8",
-        "bg_color": "#0b1120",
+        "bg_color": "#090d16",
     },
     {
         "id": "cinematic_director",
         "name": "Cinematic Shot-Director 2.5D",
         "render_mode": "25d_story",
-        "description": "Mengutamakan variasi 22 gerakan kamera sinematik & komposisi kontras tinggi dari cinematic-skills.",
+        "description": "Mengutamakan variasi gerakan kamera sinematik & komposisi kontras tinggi dari cinematic-skills.",
         "system_prompt": "Terapkan prinsip shot-director: setiap segmen wajib memiliki perubahan sudut pandang kamera yang jelas (push_in, pan_left, pan_right, slow_zoom) dan hook kuat di 3 detik pertama.",
         "camera_default": "slow_zoom",
         "lighting_default": "C",
@@ -151,6 +217,8 @@ def init_db() -> None:
                     watermark_text TEXT NOT NULL DEFAULT 'uinsuku.cloud',
                     voice_rate TEXT NOT NULL DEFAULT '+0%',
                     camera_style TEXT NOT NULL DEFAULT 'auto',
+                    pause_for_review INTEGER NOT NULL DEFAULT 1,
+                    plan_json TEXT,
                     analysis_json TEXT,
                     script_text TEXT,
                     output_mp4 TEXT,
@@ -159,11 +227,12 @@ def init_db() -> None:
                 )
                 """
             )
-            # Safe migrations for existing v1 databases
             _ensure_column(conn, "jobs", "style_id", "TEXT NOT NULL DEFAULT 'horor_kelir_25d'")
             _ensure_column(conn, "jobs", "watermark_text", "TEXT NOT NULL DEFAULT 'uinsuku.cloud'")
             _ensure_column(conn, "jobs", "voice_rate", "TEXT NOT NULL DEFAULT '+0%'")
             _ensure_column(conn, "jobs", "camera_style", "TEXT NOT NULL DEFAULT 'auto'")
+            _ensure_column(conn, "jobs", "pause_for_review", "INTEGER NOT NULL DEFAULT 1")
+            _ensure_column(conn, "jobs", "plan_json", "TEXT")
 
             conn.execute(
                 """
@@ -254,6 +323,7 @@ def create_job(
     watermark_text: str = "uinsuku.cloud",
     voice_rate: str = "+0%",
     camera_style: str = "auto",
+    pause_for_review: bool = True,
 ) -> dict[str, Any]:
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
@@ -265,8 +335,8 @@ def create_job(
                     id, created_at, updated_at, status, progress, stage_label,
                     source_url, source_file, topic_prompt, render_mode,
                     voice_name, aspect_ratio, target_seconds,
-                    style_id, watermark_text, voice_rate, camera_style, logs
-                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                    style_id, watermark_text, voice_rate, camera_style, pause_for_review, logs
+                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
                 """,
                 (
                     job_id,
@@ -283,6 +353,7 @@ def create_job(
                     watermark_text,
                     voice_rate,
                     camera_style,
+                    1 if pause_for_review else 0,
                 ),
             )
             conn.commit()
@@ -319,6 +390,7 @@ def list_jobs(limit: int = 30) -> list[dict[str, Any]]:
                 except Exception:
                     d["analysis"] = None
             d.pop("analysis_json", None)
+            d.pop("plan_json", None)
             result.append(d)
         return result
 
@@ -327,15 +399,21 @@ def claim_next_queued_job() -> Optional[dict[str, Any]]:
     with _DB_LOCK:
         with get_conn() as conn:
             row = conn.execute(
-                "SELECT * FROM jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1"
+                "SELECT * FROM jobs WHERE status IN ('queued', 'render_queued') ORDER BY created_at ASC LIMIT 1"
             ).fetchone()
             if not row:
                 return None
             job_id = row["id"]
-            conn.execute(
-                "UPDATE jobs SET status = 'analyzing', progress = 5, stage_label = 'Memulai analisis video...', updated_at = ? WHERE id = ?",
-                (time.time(), job_id),
-            )
+            if row["status"] == "queued":
+                conn.execute(
+                    "UPDATE jobs SET status = 'analyzing', progress = 5, stage_label = 'Memulai analisis video...', updated_at = ? WHERE id = ?",
+                    (time.time(), job_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE jobs SET status = 'rendering', progress = 50, stage_label = 'Memulai Voiceover & Render...', updated_at = ? WHERE id = ?",
+                    (time.time(), job_id),
+                )
             conn.commit()
             return get_job(job_id)
 

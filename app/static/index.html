@@ -93,10 +93,19 @@
       font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
       text-transform: uppercase;
     }
-    .st-queued { background: rgba(148,163,184,0.15); color: var(--muted); }
+    .st-queued, .st-render_queued { background: rgba(148,163,184,0.15); color: var(--muted); }
     .st-analyzing, .st-scripting, .st-rendering { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .st-awaiting_review { background: rgba(56,189,248,0.2); color: var(--accent); border: 1px solid rgba(56,189,248,0.4); }
     .st-done { background: rgba(34,197,94,0.18); color: var(--green); }
     .st-failed { background: rgba(239,68,68,0.18); color: var(--red); }
+    .review-box {
+      margin-top: 10px; padding: 12px; border-radius: 8px;
+      background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.3);
+    }
+    .review-box textarea { min-height: 130px; font-family: inherit; margin-top: 6px; }
+    .btn-resume {
+      margin-top: 8px; background: var(--green); color: #052e16; font-weight: 700; width: 100%;
+    }
     .progress-bar {
       height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin: 10px 0 6px;
     }
@@ -226,6 +235,11 @@
               <input id="watermarkText" type="text" value="uinsuku.cloud" placeholder="Kosongkan jika tanpa watermark" />
             </div>
           </div>
+
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);margin-top:14px;">
+            <input id="pauseForReview" type="checkbox" checked style="width:auto;" />
+            <span>Pause setelah Skrip Jadi (Crosscheck &amp; Edit sebelum VO &amp; Render)</span>
+          </label>
 
           <button id="submitBtn" class="btn-primary" type="submit">Proses di Background Queue</button>
           <div id="formErr" class="err"></div>
@@ -466,6 +480,7 @@ async function submitJob(e) {
     fd.append("camera_style", document.getElementById("cameraStyle").value);
     fd.append("watermark_text", document.getElementById("watermarkText").value);
     fd.append("target_seconds", document.getElementById("targetSeconds").value);
+    fd.append("pause_for_review", document.getElementById("pauseForReview").checked ? "true" : "false");
 
     const r = await fetch(api("/api/jobs"), { method: "POST", body: fd });
     if (!r.ok) {
@@ -483,7 +498,33 @@ async function submitJob(e) {
   }
 }
 
+async function resumeJob(id) {
+  const ta = document.getElementById("edit-script-" + id);
+  const btn = document.getElementById("resume-btn-" + id);
+  if (!ta) return;
+  btn.disabled = true;
+  btn.textContent = "Mengirim ke antrean render...";
+  try {
+    const r = await fetch(api(`/api/jobs/${id}/resume`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ script_text: ta.value })
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      alert(d.detail || "Gagal melanjutkan render.");
+    }
+    await loadJobs();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function loadJobs() {
+  // Jangan timpa DOM jika user sedang mengetik di editor skrip
+  if (document.activeElement && document.activeElement.id && document.activeElement.id.startsWith("edit-script-")) {
+    return;
+  }
   const r = await fetch(api("/api/jobs"));
   if (r.status === 401) { checkAuth(); return; }
   const data = await r.json();
@@ -495,13 +536,20 @@ async function loadJobs() {
   }
   let hasActive = false;
   list.innerHTML = jobs.map(j => {
-    if (["queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
+    if (["queued","render_queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
     const videoHtml = (j.status === "done" && j.output_mp4)
       ? `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
          <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`
       : "";
     const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
-    const scriptHtml = j.script_text
+    const reviewHtml = j.status === "awaiting_review"
+      ? `<div class="review-box">
+           <strong style="font-size:0.84rem;color:var(--accent);">✏️ Crosscheck &amp; Edit Skrip sebelum VO &amp; Render (1 baris = 1 segmen):</strong>
+           <textarea id="edit-script-${esc(j.id)}">${esc(j.script_text || "")}</textarea>
+           <button id="resume-btn-${esc(j.id)}" class="btn-resume" onclick="resumeJob('${esc(j.id)}')">▶ Setujui Skrip &amp; Lanjutkan Render MP4</button>
+         </div>`
+      : "";
+    const scriptHtml = (j.script_text && j.status !== "awaiting_review")
       ? `<details style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Lihat Skrip &amp; Shot Plan</summary><div class="logs">${esc(j.script_text)}</div></details>`
       : "";
     const analysisHtml = j.analysis
@@ -517,6 +565,7 @@ async function loadJobs() {
         <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
         <div style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
         ${errHtml}
+        ${reviewHtml}
         ${videoHtml}
         ${scriptHtml}
         ${analysisHtml}

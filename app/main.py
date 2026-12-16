@@ -30,6 +30,7 @@ from app.database import (
     init_db,
     list_jobs,
     list_styles,
+    update_job,
 )
 from app.worker import start_worker, stop_worker
 
@@ -176,6 +177,10 @@ def api_get_job(job_id: str):
     return job
 
 
+class ResumePayload(BaseModel):
+    script_text: str
+
+
 @app.post("/api/jobs", dependencies=[Depends(require_auth)])
 async def api_create_job(
     topic_prompt: str = Form(...),
@@ -188,6 +193,7 @@ async def api_create_job(
     target_seconds: int = Form(0),
     watermark_text: str = Form("uinsuku.cloud"),
     camera_style: str = Form("auto"),
+    pause_for_review: bool = Form(True),
     video_file: Optional[UploadFile] = File(None),
 ):
     style = get_style(style_id)
@@ -222,8 +228,30 @@ async def api_create_job(
         watermark_text=watermark_text.strip(),
         voice_rate=voice_rate,
         camera_style=camera_style,
+        pause_for_review=pause_for_review,
     )
     return JSONResponse(status_code=202, content={"job": job})
+
+
+@app.post("/api/jobs/{job_id}/resume", dependencies=[Depends(require_auth)])
+def api_resume_job(job_id: str, payload: ResumePayload):
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job tidak ditemukan.")
+    if not job.get("plan_json"):
+        raise HTTPException(status_code=400, detail="Plan belum tersedia untuk job ini.")
+    if not payload.script_text.strip():
+        raise HTTPException(status_code=400, detail="Skrip tidak boleh kosong.")
+
+    update_job(
+        job_id,
+        script_text=payload.script_text.strip(),
+        status="render_queued",
+        progress=48,
+        stage_label="Masuk antrean Voiceover & Render...",
+        error_message=None,
+    )
+    return {"job": get_job(job_id)}
 
 
 @app.get("/api/jobs/{job_id}/video", dependencies=[Depends(require_auth)])
