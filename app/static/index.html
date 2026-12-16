@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MesinVideo — uinsuku.cloud</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-2: #1a2234;
+      --border: #263147;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 24px; border-bottom: 1px solid var(--border);
+      background: rgba(17,24,39,0.85); backdrop-filter: blur(8px);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
+    .brand span.pill {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.35);
+    }
+    .container { max-width: 1120px; margin: 24px auto; padding: 0 18px; }
+    .grid { display: grid; grid-template-columns: 420px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    h2 { margin: 0 0 14px 0; font-size: 1.05rem; color: #fff; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+      font-size: 0.9rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 86px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      cursor: pointer; border: none; border-radius: 8px; font-weight: 600;
+      padding: 11px 16px; font-size: 0.9rem; transition: opacity .15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      width: 100%; margin-top: 16px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #08101e;
+    }
+    .btn-ghost {
+      background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+      padding: 7px 12px; font-size: 0.82rem;
+    }
+    .job-item {
+      border: 1px solid var(--border); background: var(--panel-2);
+      border-radius: 10px; padding: 14px; margin-bottom: 12px;
+    }
+    .job-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .st-queued { background: rgba(148,163,184,0.15); color: var(--muted); }
+    .st-analyzing, .st-scripting, .st-rendering { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .st-done { background: rgba(34,197,94,0.18); color: var(--green); }
+    .st-failed { background: rgba(239,68,68,0.18); color: var(--red); }
+    .progress-bar {
+      height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin: 10px 0 6px;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width .4s ease;
+    }
+    .logs {
+      background: #070b12; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; font-family: ui-monospace, monospace; font-size: 0.76rem;
+      color: #cbd5e1; max-height: 140px; overflow-y: auto; white-space: pre-wrap; margin-top: 8px;
+    }
+    video { width: 100%; border-radius: 8px; margin-top: 10px; background: #000; max-height: 360px; }
+    .login-box { max-width: 380px; margin: 90px auto; }
+    .hidden { display: none !important; }
+    .err { color: var(--red); font-size: 0.84rem; margin-top: 8px; }
+    .dl-link {
+      display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 8px;
+      background: var(--green); color: #052e16; font-weight: 700; text-decoration: none; font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      🎬 MesinVideo Studio <span class="pill">uinsuku.cloud/mesinvideo</span>
+    </div>
+    <button id="logoutBtn" class="btn-ghost hidden" onclick="logout()">Keluar</button>
+  </div>
+
+  <div id="loginView" class="container login-box hidden">
+    <div class="card">
+      <h2>Akses Pribadi MesinVideo</h2>
+      <p style="color: var(--muted); font-size: 0.85rem; margin: 0 0 12px;">Masukkan password untuk membuka studio reduplikasi video AI.</p>
+      <form onsubmit="handleLogin(event)">
+        <label>Password</label>
+        <input id="loginPass" type="password" required placeholder="Masukkan password..." />
+        <button class="btn-primary" type="submit">Masuk</button>
+        <div id="loginErr" class="err"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="appView" class="container hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Buat Video Reduplikasi Baru</h2>
+        <form id="jobForm" onsubmit="submitJob(event)">
+          <label>Link Video Referensi (YouTube / TikTok / URL, opsional)</label>
+          <input id="sourceUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+
+          <label>Atau Upload Video Referensi (opsional)</label>
+          <input id="videoFile" type="file" accept="video/*" />
+
+          <label>Instruksi &amp; Topik Reduplikasi *</label>
+          <textarea id="topicPrompt" required placeholder="Contoh: Buat ulang video ini dengan gaya horor Indonesia tentang penjaga pos ronda tengah malam, durasi padat dan menegangkan."></textarea>
+
+          <div class="row-2">
+            <div>
+              <label>Mode Render</label>
+              <select id="renderMode">
+                <option value="25d_story">2.5D Story / Horor</option>
+                <option value="3d_explainer">3D Explainer (Three.js)</option>
+              </select>
+            </div>
+            <div>
+              <label>Rasio Layar</label>
+              <select id="aspectRatio">
+                <option value="16:9">16:9 (YouTube)</option>
+                <option value="9:16">9:16 (Shorts/Reels)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div>
+              <label>Suara Narator (TTS)</label>
+              <select id="voiceName">
+                <option value="id-ID-ArdiNeural">Indonesia — Ardi (Pria)</option>
+                <option value="id-ID-GadisNeural">Indonesia — Gadis (Wanita)</option>
+                <option value="en-US-AndrewNeural">English — Andrew</option>
+                <option value="en-US-AriaNeural">English — Aria</option>
+              </select>
+            </div>
+            <div>
+              <label>Target Durasi (detik)</label>
+              <select id="targetSeconds">
+                <option value="30">30 detik</option>
+                <option value="45" selected>45 detik</option>
+                <option value="60">60 detik</option>
+                <option value="90">90 detik</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="submitBtn" class="btn-primary" type="submit">Proses di Background Queue</button>
+          <div id="formErr" class="err"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h2 style="margin:0;">Antrean &amp; Hasil Render</h2>
+          <button class="btn-ghost" onclick="loadJobs()">Refresh</button>
+        </div>
+        <div id="jobsList" style="color: var(--muted); font-size: 0.9rem;">Memuat antrean...</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const BASE = window.location.pathname.replace(/\/$/, "");
+let pollTimer = null;
+
+function api(path) { return `${BASE}${path}`; }
+
+async function checkAuth() {
+  const r = await fetch(api("/api/me"));
+  const d = await r.json();
+  if (d.authenticated) {
+    document.getElementById("loginView").classList.add("hidden");
+    document.getElementById("appView").classList.remove("hidden");
+    document.getElementById("logoutBtn").classList.remove("hidden");
+    loadJobs();
+  } else {
+    document.getElementById("loginView").classList.remove("hidden");
+    document.getElementById("appView").classList.add("hidden");
+    document.getElementById("logoutBtn").classList.add("hidden");
+  }
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  document.getElementById("loginErr").textContent = "";
+  const password = document.getElementById("loginPass").value;
+  const r = await fetch(api("/api/login"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password })
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    document.getElementById("loginErr").textContent = err.detail || "Login gagal.";
+    return;
+  }
+  checkAuth();
+}
+
+async function logout() {
+  await fetch(api("/api/logout"), { method: "POST" });
+  clearInterval(pollTimer);
+  checkAuth();
+}
+
+async function submitJob(e) {
+  e.preventDefault();
+  const btn = document.getElementById("submitBtn");
+  const errEl = document.getElementById("formErr");
+  errEl.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "Mengirim ke antrean...";
+  try {
+    const fd = new FormData();
+    fd.append("topic_prompt", document.getElementById("topicPrompt").value);
+    const url = document.getElementById("sourceUrl").value.trim();
+    if (url) fd.append("source_url", url);
+    const fileInput = document.getElementById("videoFile");
+    if (fileInput.files.length > 0) fd.append("video_file", fileInput.files[0]);
+    fd.append("render_mode", document.getElementById("renderMode").value);
+    fd.append("aspect_ratio", document.getElementById("aspectRatio").value);
+    fd.append("voice_name", document.getElementById("voiceName").value);
+    fd.append("target_seconds", document.getElementById("targetSeconds").value);
+
+    const r = await fetch(api("/api/jobs"), { method: "POST", body: fd });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(d.detail || "Gagal membuat job");
+    }
+    document.getElementById("jobForm").reset();
+    await loadJobs();
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Proses di Background Queue";
+  }
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadJobs() {
+  const r = await fetch(api("/api/jobs"));
+  if (r.status === 401) { checkAuth(); return; }
+  const data = await r.json();
+  const list = document.getElementById("jobsList");
+  const jobs = data.jobs || [];
+  if (jobs.length === 0) {
+    list.innerHTML = `<p style="color:var(--muted)">Belum ada job. Mulai buat video pertama Anda di sebelah kiri.</p>`;
+    return;
+  }
+  let hasActive = false;
+  list.innerHTML = jobs.map(j => {
+    if (["queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
+    const videoHtml = j.status === "done"
+      ? `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
+         <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`
+      : "";
+    const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
+    return `
+      <div class="job-item">
+        <div class="job-head">
+          <strong>#${esc(j.id)} — ${esc(j.render_mode)} (${esc(j.aspect_ratio)})</strong>
+          <span class="badge st-${esc(j.status)}">${esc(j.status)}</span>
+        </div>
+        <div style="font-size:0.85rem;color:#cbd5e1;margin-top:4px;">${esc(j.topic_prompt)}</div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
+        <div style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
+        ${errHtml}
+        ${videoHtml}
+        ${j.logs ? `<details style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Log Proses</summary><div class="logs">${esc(j.logs)}</div></details>` : ""}
+      </div>
+    `;
+  }).join("");
+
+  clearInterval(pollTimer);
+  if (hasActive) {
+    pollTimer = setInterval(loadJobs, 2500);
+  }
+}
+
+checkAuth();
+</script>
+</body>
+</html>

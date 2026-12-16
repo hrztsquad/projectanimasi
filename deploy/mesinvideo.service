@@ -1,0 +1,16 @@
+[Unit]
+Description=MesinVideo Studio (uinsuku.cloud/mesinvideo)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/mesinvideo
+EnvironmentFile=/opt/mesinvideo/.env
+ExecStart=/opt/mesinvideo/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8085
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import shutil
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from app.auth import (
+    COOKIE_NAME,
+    MAX_AGE_SECONDS,
+    create_session_token,
+    is_authenticated,
+    require_auth,
+    verify_password,
+)
+from app.config import BASE_DIR, settings
+from app.database import create_job, get_job, init_db, list_jobs
+from app.worker import start_worker, stop_worker
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    start_worker()
+    yield
+    stop_worker()
+
+
+app = FastAPI(
+    title="MesinVideo — uinsuku.cloud",
+    root_path=settings.root_path,
+    lifespan=lifespan,
+)
+
+STATIC_DIR = BASE_DIR / "app" / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class LoginPayload(BaseModel):
+    password: str
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "gemini_configured": bool(settings.gemini_api_key)}
+
+
+@app.get("/api/me")
+def me(request: Request):
+    return {"authenticated": is_authenticated(request)}
+
+
+@app.post("/api/login")
+def login(payload: LoginPayload, response: Response):
+    if not verify_password(payload.password):
+        raise HTTPException(status_code=401, detail="Password salah.")
+    token = create_session_token()
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=MAX_AGE_SECONDS,
+    )
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response):
+    response.delete_cookie(COOKIE_NAME)
+    return {"ok": True}
+
+
+@app.get("/api/jobs", dependencies=[Depends(require_auth)])
+def api_list_jobs():
+    return {"jobs": list_jobs(limit=30)}
+
+
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(require_auth)])
+def api_get_job(job_id: str):
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job tidak ditemukan.")
+    return job
+
+
+@app.post("/api/jobs", dependencies=[Depends(require_auth)])
+async def api_create_job(
+    topic_prompt: str = Form(...),
+    source_url: Optional[str] = Form(None),
+    render_mode: str = Form("25d_story"),
+    voice_name: str = Form("id-ID-ArdiNeural"),
+    aspect_ratio: str = Form("16:9"),
+    target_seconds: int = Form(45),
+    video_file: Optional[UploadFile] = File(None),
+):
+    if render_mode not in ("25d_story", "3d_explainer"):
+        raise HTTPException(status_code=400, detail="render_mode tidak valid.")
+    if aspect_ratio not in ("16:9", "9:16"):
+        raise HTTPException(status_code=400, detail="aspect_ratio harus 16:9 atau 9:16.")
+
+    saved_file_path: Optional[str] = None
+    if video_file and video_file.filename:
+        uploads_dir = settings.data_path / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = Path(video_file.filename).name
+        dest = uploads_dir / f"{id(video_file)}_{safe_name}"
+        with dest.open("wb") as f:
+            shutil.copyfileobj(video_file.file, f)
+        saved_file_path = str(dest)
+
+    clean_url = source_url.strip() if source_url and source_url.strip() else None
+    job = create_job(
+        source_url=clean_url,
+        source_file=saved_file_path,
+        topic_prompt=topic_prompt.strip(),
+        render_mode=render_mode,
+        voice_name=voice_name,
+        aspect_ratio=aspect_ratio,
+        target_seconds=max(15, min(300, target_seconds)),
+    )
+    return JSONResponse(status_code=202, content={"job": job})
+
+
+@app.get("/api/jobs/{job_id}/video", dependencies=[Depends(require_auth)])
+def api_download_video(job_id: str):
+    job = get_job(job_id)
+    if not job or not job.get("output_mp4"):
+        raise HTTPException(status_code=404, detail="Video belum tersedia.")
+    mp4 = Path(job["output_mp4"])
+    if not mp4.exists():
+        raise HTTPException(status_code=404, detail="File MP4 tidak ditemukan di server.")
+    return FileResponse(
+        path=str(mp4),
+        media_type="video/mp4",
+        filename=f"mesinvideo_{job_id}.mp4",
+    )
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    html_path = STATIC_DIR / "index.html"
+    return HTMLResponse(html_path.read_text(encoding="utf-8"))
