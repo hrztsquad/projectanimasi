@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = ""
-    watch_gemini_model: str = "gemini-2.5-flash"
+    watch_gemini_model: str = "gemini-3.5-flash-lite"
 
     app_password: str = "mesinvideo123"
     session_secret: str = "dev-secret-change-in-production-please"
