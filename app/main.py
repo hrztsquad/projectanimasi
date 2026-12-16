@@ -287,6 +287,22 @@ def api_resume_job(job_id: str, payload: ResumePayload):
     return {"job": get_job(job_id)}
 
 
+@app.post("/api/jobs/{job_id}/retry", dependencies=[Depends(require_auth)])
+def api_retry_job(job_id: str):
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job tidak ditemukan.")
+    update_job(
+        job_id,
+        status="queued",
+        progress=0,
+        stage_label="Mengulangi proses dari antrean...",
+        error_message=None,
+        logs=(job.get("logs") or "") + "\n--- MENGULANGI PROSES ---\n",
+    )
+    return {"job": get_job(job_id)}
+
+
 @app.get("/api/jobs/{job_id}/video", dependencies=[Depends(require_auth)])
 def api_download_video(job_id: str, ep: int = 1):
     job = get_job(job_id)

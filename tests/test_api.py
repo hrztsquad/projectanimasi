@@ -49,3 +49,7 @@ def test_health_auth_styles_and_queue(tmp_path, monkeypatch):
         assert job["status"] == "queued"
         assert job["target_seconds"] == 1468
         assert job["render_quality"] == "draft"
+
+        rr = client.post(f"/api/jobs/{job['id']}/retry")
+        assert rr.status_code == 200
+        assert rr.json()["job"]["status"] == "queued"

@@ -586,6 +586,18 @@ async function resumeJob(id, quality, customScriptOverride = null) {
   await loadJobs();
 }
 
+async function retryJob(id) {
+  const r = await fetch(api(`/api/jobs/${id}/retry`), { method: "POST" });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    alert(d.detail || "Gagal mengulangi proses.");
+    return;
+  }
+  const card = document.getElementById("job-card-" + id);
+  if (card) card.open = true;
+  await loadJobs();
+}
+
 const JOB_UI_STATE = {}; // remember user's manual open/close & log scroll per job
 
 function buildJobBodyHtml(j) {
@@ -609,6 +621,9 @@ function buildJobBodyHtml(j) {
     : "";
 
   const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
+  const retryBtn = j.status === "failed"
+    ? `<button class="btn-primary" style="margin-top:8px;" onclick="retryJob('${esc(j.id)}')">🔄 Ulangi Proses</button>`
+    : "";
   const reviewHtml = j.status === "awaiting_review"
     ? `<div class="review-box">
          <strong style="font-size:0.84rem;color:var(--accent);">✏️ Crosscheck &amp; Edit Skrip sebelum VO &amp; Render:</strong>
@@ -634,6 +649,7 @@ function buildJobBodyHtml(j) {
     <div class="progress-bar"><div id="prog-fill-${esc(j.id)}" class="progress-fill" style="width:${j.progress}%"></div></div>
     <div id="stage-lbl-${esc(j.id)}" style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
     ${errHtml}
+    ${retryBtn}
     ${reviewHtml}
     ${videosHtml}
     ${upgradeFinalBtn}
