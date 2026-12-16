@@ -89,11 +89,11 @@ def resolve_target_seconds(target_seconds: int, analysis: dict[str, Any]) -> int
 
 
 def compute_episode_durations(total_secs: int) -> list[int]:
-    """Split videos > 10 minutes (600s) into balanced ~10-minute episodes (max 60 min)."""
+    """Split videos > 3 minutes (180s) into balanced <= 3-minute episodes (max 60 min)."""
     total_secs = max(15, min(3600, total_secs))
-    if total_secs <= 600:
+    if total_secs <= 180:
         return [total_secs]
-    n_eps = math.ceil(total_secs / 600)
+    n_eps = math.ceil(total_secs / 180)
     base = total_secs // n_eps
     rem = total_secs % n_eps
     return [base + (1 if i < rem else 0) for i in range(n_eps)]

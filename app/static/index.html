@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MesinVideo v3.0 — uinsuku.cloud</title>
+  <title>MesinVideo v4.0 — uinsuku.cloud</title>
   <style>
     :root {
       --bg: #090d16;
@@ -29,7 +29,7 @@
     .topbar {
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
       padding: 12px 24px; border-bottom: 1px solid var(--border);
-      background: rgba(17,24,39,0.9); backdrop-filter: blur(8px);
+      background: rgba(17,24,39,0.92); backdrop-filter: blur(8px);
       position: sticky; top: 0; z-index: 20;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
@@ -37,7 +37,7 @@
       font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
       background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.35);
     }
-    .nav-tabs { display: flex; gap: 8px; align-items: center; }
+    .nav-tabs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
       padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
@@ -45,9 +45,10 @@
     .tab-btn.active {
       background: rgba(56,189,248,0.15); color: var(--accent); border-color: var(--accent);
     }
-    .container { max-width: 1200px; margin: 22px auto; padding: 0 18px; }
-    .grid { display: grid; grid-template-columns: 470px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .container { max-width: 1240px; margin: 22px auto; padding: 0 18px; }
+    .grid { display: grid; grid-template-columns: 460px 1fr; gap: 20px; align-items: start; }
+    .grid-playlist { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 960px) { .grid, .grid-playlist { grid-template-columns: 1fr; } }
     .card {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 12px; padding: 20px;
@@ -60,16 +61,16 @@
       font-size: 0.88rem; outline: none;
     }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-    textarea { resize: vertical; min-height: 80px; }
+    textarea { resize: vertical; min-height: 78px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     button {
       cursor: pointer; border: none; border-radius: 8px; font-weight: 600;
-      padding: 10px 15px; font-size: 0.88rem; transition: opacity .15s;
+      padding: 9px 14px; font-size: 0.86rem; transition: opacity .15s;
     }
     button:hover { opacity: 0.9; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary {
-      width: 100%; margin-top: 16px;
+      width: 100%; margin-top: 14px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #08101e;
     }
     .btn-analyze {
@@ -78,7 +79,15 @@
     }
     .btn-ghost {
       background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
-      padding: 7px 12px; font-size: 0.8rem;
+      padding: 6px 11px; font-size: 0.78rem;
+    }
+    .btn-amber {
+      background: rgba(245,158,11,0.18); color: var(--amber); border: 1px solid rgba(245,158,11,0.4);
+      padding: 6px 11px; font-size: 0.78rem;
+    }
+    .btn-green-sm {
+      background: rgba(34,197,94,0.18); color: var(--green); border: 1px solid rgba(34,197,94,0.4);
+      padding: 6px 11px; font-size: 0.78rem;
     }
     .btn-danger {
       background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.35);
@@ -93,25 +102,27 @@
       font-size: 0.78rem; color: var(--accent); background: rgba(56,189,248,0.08);
       border: 1px solid rgba(56,189,248,0.2); border-radius: 6px; padding: 7px 10px; margin-top: 6px;
     }
-    .job-item, .style-item {
+    .job-item, .style-item, .pl-item {
       border: 1px solid var(--border); background: var(--panel-2);
-      border-radius: 10px; padding: 14px; margin-bottom: 12px;
+      border-radius: 10px; padding: 13px; margin-bottom: 11px;
     }
-    .job-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pl-item.active { border-color: var(--accent); background: rgba(56,189,248,0.08); }
+    .job-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .badge {
-      font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
       text-transform: uppercase;
     }
     .st-queued, .st-render_queued { background: rgba(148,163,184,0.15); color: var(--muted); }
     .st-analyzing, .st-scripting, .st-rendering { background: rgba(245,158,11,0.18); color: var(--amber); }
     .st-awaiting_review { background: rgba(56,189,248,0.2); color: var(--accent); border: 1px solid rgba(56,189,248,0.4); }
+    .st-paused { background: rgba(168,85,247,0.2); color: #c084fc; border: 1px solid rgba(168,85,247,0.4); }
     .st-done { background: rgba(34,197,94,0.18); color: var(--green); }
     .st-failed { background: rgba(239,68,68,0.18); color: var(--red); }
     .review-box {
       margin-top: 10px; padding: 12px; border-radius: 8px;
       background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.3);
     }
-    .review-box textarea { min-height: 160px; font-family: inherit; margin-top: 6px; }
+    .review-box textarea { min-height: 150px; font-family: inherit; margin-top: 6px; }
     .btn-draft { background: rgba(245,158,11,0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.45); width: 100%; }
     .btn-final { background: var(--green); color: #052e16; font-weight: 700; width: 100%; }
     .progress-bar {
@@ -126,29 +137,40 @@
       padding: 10px; font-family: ui-monospace, monospace; font-size: 0.75rem;
       color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap; margin-top: 6px;
     }
-    video { width: 100%; border-radius: 8px; margin-top: 8px; background: #000; max-height: 320px; }
+    video { width: 100%; border-radius: 8px; margin-top: 8px; background: #000; max-height: 360px; }
+    img.preview-img { width: 100%; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
     .login-box { max-width: 380px; margin: 90px auto; }
     .hidden { display: none !important; }
     .err { color: var(--red); font-size: 0.82rem; margin-top: 8px; }
     .ok-msg { color: var(--green); font-size: 0.82rem; margin-top: 8px; }
     .dl-link {
-      display: inline-block; margin-top: 6px; padding: 7px 12px; border-radius: 8px;
-      background: var(--green); color: #052e16; font-weight: 700; text-decoration: none; font-size: 0.82rem;
+      display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px;
+      background: var(--green); color: #052e16; font-weight: 700; text-decoration: none; font-size: 0.8rem;
     }
     .ep-box {
       margin-top: 10px; padding: 10px; border-radius: 8px;
       background: #0f172a; border: 1px solid var(--border);
     }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 100;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 560px; width: 100%; padding: 20px;
+    }
+    .ctrl-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="brand">
-      🎬 MesinVideo Studio <span class="pill">v3.0 · uinsuku.cloud</span>
+      🎬 MesinVideo Studio <span class="pill">v4.0 · uinsuku.cloud</span>
     </div>
     <div id="navBar" class="nav-tabs hidden">
       <button id="tabStudioBtn" class="tab-btn active" onclick="switchTab('studio')">Studio Produksi</button>
-      <button id="tabStyleBtn" class="tab-btn" onclick="switchTab('styles')">Style Manager (+ Tambah)</button>
+      <button id="tabPlaylistBtn" class="tab-btn" onclick="switchTab('playlist')">📺 Galeri &amp; Playlist</button>
+      <button id="tabStyleBtn" class="tab-btn" onclick="switchTab('styles')">🎨 Style Manager</button>
       <button class="btn-ghost" onclick="logout()">Keluar</button>
     </div>
   </div>
@@ -166,6 +188,7 @@
     </div>
   </div>
 
+  <!-- TAB 1: STUDIO PRODUKSI -->
   <div id="studioView" class="container hidden">
     <div class="grid">
       <div class="card">
@@ -178,7 +201,7 @@
           <input id="videoFile" type="file" accept="video/*" />
 
           <button id="preAnalyzeBtn" type="button" class="btn-analyze" onclick="runPreAnalyze()">
-            🔍 Analisa Video Dulu (Deteksi Durasi, Style &amp; Estimasi Render)
+            🔍 Analisa Video Dulu (Durasi, Episode 3m, Style &amp; Estimasi)
           </button>
           <div id="preAnalyzeBox" class="pre-box hidden"></div>
 
@@ -187,22 +210,21 @@
           <div id="styleDescBox" class="style-desc"></div>
 
           <label>Instruksi &amp; Topik Reduplikasi *</label>
-          <textarea id="topicPrompt" required placeholder="Contoh: Duplikasi video ini dengan durasi yang sama, ubah tampilannya menjadi animasi 3D/2.5D dengan narasi bahasa Indonesia."></textarea>
+          <textarea id="topicPrompt" required placeholder="Contoh: Duplikasi video ini dengan durasi yang sama, ubah tampilannya menjadi animasi dengan narasi bahasa Indonesia."></textarea>
 
           <div class="row-2">
             <div>
-              <label>Target Durasi (Maks 60 Menit)</label>
+              <label>Target Durasi (Pecah ≤ 3m/Ep)</label>
               <select id="targetSeconds">
-                <option value="0" selected>Auto (Ikuti Video Asli / Episode &gt;10m)</option>
-                <option value="30">30 detik</option>
-                <option value="60">1 menit (60s)</option>
-                <option value="120">2 menit</option>
-                <option value="300">5 menit</option>
-                <option value="600">10 menit</option>
-                <option value="1200">20 menit (2 Episode)</option>
-                <option value="1800">30 menit (3 Episode)</option>
-                <option value="2700">45 menit (5 Episode)</option>
-                <option value="3600">60 menit (6 Episode)</option>
+                <option value="0" selected>Auto (Ikuti Video Asli / Maks 60m)</option>
+                <option value="60">1 menit</option>
+                <option value="180">3 menit (1 Ep)</option>
+                <option value="360">6 menit (2 Ep)</option>
+                <option value="600">10 menit (4 Ep)</option>
+                <option value="1200">20 menit (7 Ep)</option>
+                <option value="1800">30 menit (10 Ep)</option>
+                <option value="2700">45 menit (15 Ep)</option>
+                <option value="3600">60 menit (20 Ep)</option>
               </select>
             </div>
             <div>
@@ -228,24 +250,24 @@
               </select>
             </div>
             <div>
-              <label>Kualitas Render Awal</label>
-              <select id="renderQuality">
-                <option value="draft" selected>Draft Ringan (Cepat 4x)</option>
-                <option value="final">Final Full Quality</option>
+              <label>Musik Latar (BGM)</label>
+              <select id="bgmStyle">
+                <option value="auto" selected>Auto (Sesuai Style)</option>
+                <option value="horror">Horor Ambience</option>
+                <option value="documentary">Dokumenter</option>
+                <option value="epic">Epik / Tegang</option>
+                <option value="chill">Santai</option>
+                <option value="none">Tanpa BGM</option>
               </select>
             </div>
           </div>
 
           <div class="row-2">
             <div>
-              <label>Gaya Kamera (Cinematic)</label>
-              <select id="cameraStyle">
-                <option value="auto">Auto (Shot-Director)</option>
-                <option value="push_in">Push In (Mendekat)</option>
-                <option value="pan_right">Pan Right</option>
-                <option value="pan_left">Pan Left</option>
-                <option value="slow_zoom">Slow Zoom</option>
-                <option value="car_bump">Car Bump / Handheld</option>
+              <label>Kualitas Render Awal</label>
+              <select id="renderQuality">
+                <option value="draft" selected>Draft Ringan (Cepat)</option>
+                <option value="final">Final Full Quality</option>
               </select>
             </div>
             <div>
@@ -254,11 +276,12 @@
             </div>
           </div>
 
+          <input id="cameraStyle" type="hidden" value="auto" />
           <input id="voiceRate" type="hidden" value="+0%" />
 
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);margin-top:14px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);margin-top:12px;">
             <input id="pauseForReview" type="checkbox" checked style="width:auto;" />
-            <span>Pause setelah Skrip Jadi (Crosscheck &amp; Edit sebelum VO &amp; Render)</span>
+            <span>Pause untuk Preview Adegan &amp; Restyle sebelum Render</span>
           </label>
 
           <button id="submitBtn" class="btn-primary" type="submit">Proses di Background Queue</button>
@@ -276,6 +299,31 @@
     </div>
   </div>
 
+  <!-- TAB 2: GALERI & PLAYLIST -->
+  <div id="playlistView" class="container hidden">
+    <div class="grid-playlist">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;" id="plNowTitle">Pilih video dari Playlist</h2>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+            <input id="plAutoNext" type="checkbox" checked style="width:auto;" />
+            <span>Auto-Next</span>
+          </label>
+        </div>
+        <video id="plPlayer" controls onended="playNextInPlaylist()"></video>
+        <div id="plMetaBox" style="margin-top:10px;font-size:0.84rem;color:var(--muted);"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h2 style="margin:0;">Daftar Video Selesai</h2>
+          <button class="btn-ghost" onclick="renderPlaylist()">Refresh</button>
+        </div>
+        <div id="playlistItems" style="max-height:540px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: STYLE MANAGER -->
   <div id="stylesView" class="container hidden">
     <div class="grid">
       <div class="card">
@@ -286,16 +334,17 @@
 
           <label>Engine Renderer</label>
           <select id="stMode">
-            <option value="25d_story">2.5D Story / Parallax (Cepat di CPU)</option>
-            <option value="3d_explainer">3D Explainer (Three.js Dinamis)</option>
-            <option value="breakdown_only">Bedah Shot-by-Shot Saja (Tanpa Render)</option>
+            <option value="ai_storyboard">AI Storyboard 2D / Motion Grafik (Cepat)</option>
+            <option value="25d_story">2.5D Story / Horor Parallax</option>
+            <option value="3d_explainer">3D Explainer (Three.js)</option>
+            <option value="breakdown_only">Bedah Shot-by-Shot Saja</option>
           </select>
 
           <label>Deskripsi Singkat</label>
           <input id="stDesc" type="text" placeholder="Penjelasan singkat gaya ini..." />
 
           <label>Aturan / System Prompt Style *</label>
-          <textarea id="stPrompt" required placeholder="Tuliskan aturan gaya narasi, pacing, visual, atau style bible Anda..."></textarea>
+          <textarea id="stPrompt" required placeholder="Tuliskan aturan gaya narasi, pacing, visual..."></textarea>
 
           <div class="row-2">
             <div>
@@ -303,7 +352,7 @@
               <input id="stAccent" type="color" value="#38bdf8" style="height:40px;padding:4px;" />
             </div>
             <div>
-              <label>Warna Background (3D)</label>
+              <label>Warna Background</label>
               <input id="stBg" type="color" value="#0b1120" style="height:40px;padding:4px;" />
             </div>
           </div>
@@ -318,9 +367,9 @@
           <input id="upStName" type="text" required placeholder="Misal: Skill Custom Saya" />
           <label>Engine Renderer</label>
           <select id="upStMode">
+            <option value="ai_storyboard">AI Storyboard 2D / Grafik</option>
             <option value="25d_story">2.5D Story / Parallax</option>
             <option value="3d_explainer">3D Explainer (Three.js)</option>
-            <option value="breakdown_only">Bedah Shot Saja</option>
           </select>
           <label>Pilih File (.md, .skill, .zip)</label>
           <input id="upStFile" type="file" accept=".md,.skill,.zip" required />
@@ -336,10 +385,40 @@
     </div>
   </div>
 
+  <!-- MODAL KONFIRMASI HAPUS -->
+  <div id="deleteModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:420px;">
+      <h2 style="color:var(--red);">🗑️ Hapus Project?</h2>
+      <p id="deleteModalMsg" style="font-size:0.9rem;color:#cbd5e1;">Apakah Anda yakin ingin menghapus project ini beserta seluruh file videonya? Tindakan ini tidak bisa dibatalkan.</p>
+      <div class="row-2" style="margin-top:16px;">
+        <button class="btn-ghost" onclick="closeDeleteModal()">Batal</button>
+        <button class="btn-danger" style="padding:10px;font-size:0.88rem;" onclick="confirmDeleteJob()">Ya, Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PREVIEW STYLE -->
+  <div id="stylePreviewModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeStylePreview()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 id="spTitle" style="margin:0;">Preview Style</h2>
+        <button class="btn-ghost" onclick="closeStylePreview()">Tutup</button>
+      </div>
+      <img id="spImg" class="preview-img" alt="Preview Style" />
+      <p id="spDesc" style="font-size:0.85rem;color:var(--muted);margin-top:10px;"></p>
+      <div id="spPrompt" class="logs"></div>
+    </div>
+  </div>
+
 <script>
 const BASE = window.location.pathname.replace(/\/$/, "");
 let pollTimer = null;
 let STYLES_CACHE = [];
+let JOBS_CACHE = [];
+let PLAYLIST_ITEMS = [];
+let PLAYLIST_INDEX = -1;
+let PENDING_DELETE_ID = null;
+const JOB_UI_STATE = {};
 
 function api(path) { return `${BASE}${path}`; }
 function esc(s) {
@@ -348,9 +427,12 @@ function esc(s) {
 
 function switchTab(tab) {
   document.getElementById("studioView").classList.toggle("hidden", tab !== "studio");
+  document.getElementById("playlistView").classList.toggle("hidden", tab !== "playlist");
   document.getElementById("stylesView").classList.toggle("hidden", tab !== "styles");
   document.getElementById("tabStudioBtn").classList.toggle("active", tab === "studio");
+  document.getElementById("tabPlaylistBtn").classList.toggle("active", tab === "playlist");
   document.getElementById("tabStyleBtn").classList.toggle("active", tab === "styles");
+  if (tab === "playlist") renderPlaylist();
 }
 
 async function checkAuth() {
@@ -365,6 +447,7 @@ async function checkAuth() {
   } else {
     document.getElementById("loginView").classList.remove("hidden");
     document.getElementById("studioView").classList.add("hidden");
+    document.getElementById("playlistView").classList.add("hidden");
     document.getElementById("stylesView").classList.add("hidden");
     document.getElementById("navBar").classList.add("hidden");
   }
@@ -403,7 +486,7 @@ async function runPreAnalyze() {
     return;
   }
   btn.disabled = true;
-  btn.textContent = "⏳ Menganalisa durasi, gaya & estimasi render...";
+  btn.textContent = "⏳ Menganalisa durasi, episode & estimasi render...";
   box.classList.add("hidden");
   try {
     const fd = new FormData();
@@ -415,7 +498,6 @@ async function runPreAnalyze() {
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || "Gagal menganalisa video.");
 
-    // Auto-select recommended style!
     if (d.recommended_style_id) {
       document.getElementById("styleSelect").value = d.recommended_style_id;
       onStyleChange();
@@ -424,12 +506,12 @@ async function runPreAnalyze() {
     box.innerHTML = `
       <div><strong>🎬 Judul:</strong> ${esc(d.title)}</div>
       <div><strong>⏱ Durasi Asli:</strong> ${esc(d.duration_label)} (${d.duration_sec} detik)</div>
-      <div><strong>📺 Pembagian Episode:</strong> ${esc(d.episode_note)}</div>
+      <div><strong>📺 Pembagian Episode (≤ 3m):</strong> ${esc(d.episode_note)}</div>
       <div><strong>✨ Rekomendasi Otomatis:</strong> <u>${esc(recStyle ? recStyle.name : d.recommended_style_id)}</u> — ${esc(d.reason)}</div>
-      <div style="margin-top:4px;"><strong>⚡ Estimasi Waktu Render di VPS:</strong>
+      <div style="margin-top:4px;"><strong>⚡ Estimasi Render VPS:</strong>
+        AI Storyboard: <b>${esc(d.estimates.ai_storyboard)}</b> |
         2.5D Story: <b>${esc(d.estimates["25d_story"])}</b> |
-        3D Draft: <b>${esc(d.estimates["3d_draft"])}</b> |
-        3D Final: <b>${esc(d.estimates["3d_final"])}</b>
+        3D Draft: <b>${esc(d.estimates["3d_draft"])}</b>
       </div>
     `;
     box.classList.remove("hidden");
@@ -437,7 +519,7 @@ async function runPreAnalyze() {
     alert(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "🔍 Analisa Video Dulu (Deteksi Durasi, Style & Estimasi Render)";
+    btn.textContent = "🔍 Analisa Video Dulu (Durasi, Episode 3m, Style & Estimasi)";
   }
 }
 
@@ -460,18 +542,28 @@ async function loadStyles() {
     <div class="style-item">
       <div class="job-head">
         <strong>${esc(s.name)}</strong>
-        <div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn-ghost" onclick="openStylePreview('${esc(s.id)}')">👁️ Preview</button>
           <span class="badge st-queued">${esc(s.render_mode)}</span>
           ${s.is_builtin ? `<span class="badge st-done">Bawaan</span>` : `<button class="btn-danger" onclick="delStyle('${esc(s.id)}')">Hapus</button>`}
         </div>
       </div>
       <div style="font-size:0.82rem;color:var(--muted);margin-top:4px;">${esc(s.description)}</div>
-      <details style="margin-top:6px;">
-        <summary style="font-size:0.76rem;color:var(--accent);cursor:pointer;">Lihat Aturan Prompt</summary>
-        <div class="logs">${esc(s.system_prompt)}</div>
-      </details>
     </div>
   `).join("");
+}
+
+function openStylePreview(id) {
+  const st = STYLES_CACHE.find(s => s.id === id);
+  if (!st) return;
+  document.getElementById("spTitle").textContent = "Preview Style: " + st.name;
+  document.getElementById("spImg").src = api(`/api/styles/${id}/preview?t=${Date.now()}`);
+  document.getElementById("spDesc").textContent = st.description;
+  document.getElementById("spPrompt").textContent = st.system_prompt;
+  document.getElementById("stylePreviewModal").classList.remove("hidden");
+}
+function closeStylePreview() {
+  document.getElementById("stylePreviewModal").classList.add("hidden");
 }
 
 function onStyleChange() {
@@ -545,6 +637,7 @@ async function submitJob(e) {
     fd.append("aspect_ratio", document.getElementById("aspectRatio").value);
     fd.append("voice_name", document.getElementById("voiceName").value);
     fd.append("voice_rate", document.getElementById("voiceRate").value);
+    fd.append("bgm_style", document.getElementById("bgmStyle").value);
     fd.append("render_quality", document.getElementById("renderQuality").value);
     fd.append("camera_style", document.getElementById("cameraStyle").value);
     fd.append("watermark_text", document.getElementById("watermarkText").value);
@@ -567,13 +660,44 @@ async function submitJob(e) {
   }
 }
 
+async function restyleJob(id) {
+  const promptEl = document.getElementById("restyle-input-" + id);
+  const ta = document.getElementById("edit-script-" + id);
+  const btn = document.getElementById("restyle-btn-" + id);
+  if (!promptEl || !promptEl.value.trim()) {
+    alert("Tuliskan masukan atau instruksi restyle terlebih dahulu.");
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "⏳ Merevisi & memperbarui preview...";
+  try {
+    const r = await fetch(api(`/api/jobs/${id}/restyle`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        restyle_prompt: promptEl.value,
+        script_text: ta ? ta.value : null,
+      })
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(d.detail || "Gagal restyle.");
+    }
+    await loadJobs(true);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔄 Restyle & Update Preview";
+    }
+  }
+}
+
 async function resumeJob(id, quality, customScriptOverride = null) {
   const ta = document.getElementById("edit-script-" + id);
   const scriptText = customScriptOverride !== null ? customScriptOverride : (ta ? ta.value : "");
-  if (!scriptText.trim()) {
-    alert("Skrip tidak boleh kosong.");
-    return;
-  }
+  if (!scriptText.trim()) { alert("Skrip tidak boleh kosong."); return; }
   const r = await fetch(api(`/api/jobs/${id}/resume`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -583,7 +707,17 @@ async function resumeJob(id, quality, customScriptOverride = null) {
     const d = await r.json().catch(() => ({}));
     alert(d.detail || "Gagal melanjutkan render.");
   }
-  await loadJobs();
+  await loadJobs(true);
+}
+
+async function pauseJob(id) {
+  await fetch(api(`/api/jobs/${id}/pause`), { method: "POST" });
+  await loadJobs(true);
+}
+
+async function startJob(id) {
+  await fetch(api(`/api/jobs/${id}/start`), { method: "POST" });
+  await loadJobs(true);
 }
 
 async function retryJob(id) {
@@ -595,45 +729,91 @@ async function retryJob(id) {
   }
   const card = document.getElementById("job-card-" + id);
   if (card) card.open = true;
-  await loadJobs();
+  await loadJobs(true);
 }
 
-const JOB_UI_STATE = {}; // remember user's manual open/close & log scroll per job
+function askDeleteJob(id) {
+  PENDING_DELETE_ID = id;
+  document.getElementById("deleteModalMsg").textContent =
+    `Apakah Anda yakin ingin menghapus project #${id} beserta seluruh file video & thumbnail-nya? Tindakan ini tidak bisa dibatalkan.`;
+  document.getElementById("deleteModal").classList.remove("hidden");
+}
+function closeDeleteModal() {
+  PENDING_DELETE_ID = null;
+  document.getElementById("deleteModal").classList.add("hidden");
+}
+async function confirmDeleteJob() {
+  if (!PENDING_DELETE_ID) return;
+  const id = PENDING_DELETE_ID;
+  closeDeleteModal();
+  await fetch(api(`/api/jobs/${id}`), { method: "DELETE" });
+  await loadJobs(true);
+  renderPlaylist();
+}
 
-function buildJobBodyHtml(j) {
-  let videosHtml = "";
+function buildVideosHtml(j) {
   const outs = j.outputs || [];
   if (outs.length > 0) {
-    videosHtml = outs.map(o => `
+    return outs.map(o => `
       <div class="ep-box">
         <strong style="font-size:0.82rem;color:var(--accent);">Episode ${o.episode}: ${esc(o.title)} (${o.duration_sec}s · ${esc(o.quality || j.render_quality)})</strong>
         <video controls src="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}"></video>
-        <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}" download="mesinvideo_${j.id}_ep${o.episode}.mp4">⬇ Download Episode ${o.episode}</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+          <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}" download="mesinvideo_${j.id}_ep${o.episode}.mp4">⬇ Download Ep ${o.episode}</a>
+          <a class="btn-ghost" style="text-decoration:none;" href="${api('/api/jobs/' + j.id + '/thumbnail?ep=' + o.episode)}" download="thumb_${j.id}_ep${o.episode}.jpg">🖼️ Download Thumbnail</a>
+        </div>
+        <details style="margin-top:8px;">
+          <summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">👁️ Preview Thumbnail &amp; Judul/Deskripsi YouTube</summary>
+          <img class="preview-img" src="${api('/api/jobs/' + j.id + '/thumbnail?ep=' + o.episode)}" alt="Thumbnail Ep ${o.episode}" />
+          <div class="logs">Judul: ${esc(o.title)}\nDeskripsi: ${esc(o.description || j.topic_prompt)}</div>
+        </details>
       </div>
     `).join("");
-  } else if (j.status === "done" && j.output_mp4) {
-    videosHtml = `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
+  }
+  if (j.status === "done" && j.output_mp4) {
+    return `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
        <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`;
   }
+  return "";
+}
+
+function buildJobBodyHtml(j) {
+  const isRunning = ["queued","render_queued","analyzing","scripting","rendering"].includes(j.status);
+  const ctrlBtns = [];
+  if (isRunning) {
+    ctrlBtns.push(`<button class="btn-amber" onclick="pauseJob('${esc(j.id)}')">⏸ Pause Paksa</button>`);
+  }
+  if (j.status === "paused") {
+    ctrlBtns.push(`<button class="btn-green-sm" onclick="startJob('${esc(j.id)}')">▶ Mulai / Lanjutkan</button>`);
+  }
+  if (j.status === "failed") {
+    ctrlBtns.push(`<button class="btn-green-sm" onclick="retryJob('${esc(j.id)}')">🔄 Ulangi Proses</button>`);
+  }
+  ctrlBtns.push(`<button class="btn-danger" onclick="askDeleteJob('${esc(j.id)}')">🗑️ Hapus Project</button>`);
 
   const upgradeFinalBtn = (j.status === "done" && j.render_quality === "draft" && j.script_text)
     ? `<button class="btn-final" style="margin-top:8px;" onclick="resumeJob('${esc(j.id)}', 'final', ${JSON.stringify(j.script_text).replace(/"/g, '&quot;')})">🎬 Upgrade &amp; Render Final Full Quality</button>`
     : "";
 
   const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
-  const retryBtn = j.status === "failed"
-    ? `<button class="btn-primary" style="margin-top:8px;" onclick="retryJob('${esc(j.id)}')">🔄 Ulangi Proses</button>`
-    : "";
   const reviewHtml = j.status === "awaiting_review"
     ? `<div class="review-box">
-         <strong style="font-size:0.84rem;color:var(--accent);">✏️ Crosscheck &amp; Edit Skrip sebelum VO &amp; Render:</strong>
+         <strong style="font-size:0.84rem;color:var(--accent);">🖼️ Preview Gambaran Adegan (Storyboard):</strong>
+         <img id="prev-img-${esc(j.id)}" class="preview-img" src="${api('/api/jobs/' + j.id + '/preview?ep=1&t=' + Date.now())}" alt="Preview Adegan" />
+         <label style="margin-top:10px;">✏️ Edit Skrip (1 baris = 1 adegan):</label>
          <textarea id="edit-script-${esc(j.id)}">${esc(j.script_text || "")}</textarea>
-         <div class="row-2" style="margin-top:8px;">
-           <button class="btn-draft" onclick="resumeJob('${esc(j.id)}', 'draft')">⚡ Render Draft Ringan (4x Cepat)</button>
+         <label>💬 Masukan / Restyle Prompt (untuk kolaborasi ubah gaya/suasana):</label>
+         <div style="display:flex;gap:8px;margin-top:4px;">
+           <input id="restyle-input-${esc(j.id)}" type="text" placeholder="Misal: Buat suasana lebih gelap, tambah detail ketegangan..." />
+           <button id="restyle-btn-${esc(j.id)}" class="btn-amber" style="white-space:nowrap;" onclick="restyleJob('${esc(j.id)}')">🔄 Restyle &amp; Update Preview</button>
+         </div>
+         <div class="row-2" style="margin-top:10px;">
+           <button class="btn-draft" onclick="resumeJob('${esc(j.id)}', 'draft')">⚡ Render Draft Ringan</button>
            <button class="btn-final" onclick="resumeJob('${esc(j.id)}', 'final')">🎬 Render Final Full Quality</button>
          </div>
        </div>`
     : "";
+
   const scriptHtml = (j.script_text && j.status !== "awaiting_review")
     ? `<details id="det-script-${esc(j.id)}" style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Lihat Skrip &amp; Shot Plan</summary><div class="logs">${esc(j.script_text)}</div></details>`
     : "";
@@ -648,10 +828,10 @@ function buildJobBodyHtml(j) {
     <div style="font-size:0.85rem;color:#cbd5e1;margin-top:8px;">${esc(j.topic_prompt)}</div>
     <div class="progress-bar"><div id="prog-fill-${esc(j.id)}" class="progress-fill" style="width:${j.progress}%"></div></div>
     <div id="stage-lbl-${esc(j.id)}" style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
+    <div class="ctrl-bar">${ctrlBtns.join("")}</div>
     ${errHtml}
-    ${retryBtn}
     ${reviewHtml}
-    ${videosHtml}
+    <div id="videos-wrap-${esc(j.id)}">${buildVideosHtml(j)}</div>
     ${upgradeFinalBtn}
     ${scriptHtml}
     ${analysisHtml}
@@ -659,32 +839,32 @@ function buildJobBodyHtml(j) {
   `;
 }
 
-async function loadJobs() {
-  if (document.activeElement && document.activeElement.id && document.activeElement.id.startsWith("edit-script-")) {
+async function loadJobs(forceRebuild = false) {
+  const activeId = document.activeElement ? document.activeElement.id : "";
+  if (!forceRebuild && (activeId.startsWith("edit-script-") || activeId.startsWith("restyle-input-"))) {
     return;
   }
   const r = await fetch(api("/api/jobs"));
   if (r.status === 401) { checkAuth(); return; }
   const data = await r.json();
-  const list = document.getElementById("jobsList");
   const jobs = data.jobs || [];
+  JOBS_CACHE = jobs;
+
+  const list = document.getElementById("jobsList");
   if (jobs.length === 0) {
     list.innerHTML = `<p style="color:var(--muted)">Belum ada job. Mulai buat video pertama Anda di sebelah kiri.</p>`;
     return;
   }
 
-  // Save current open/scroll state before any update
   jobs.forEach(j => {
     const card = document.getElementById("job-card-" + j.id);
     if (card) {
       const logDet = document.getElementById("det-log-" + j.id);
-      const logPre = document.getElementById("log-pre-" + j.id);
       const scrDet = document.getElementById("det-script-" + j.id);
       const anaDet = document.getElementById("det-analysis-" + j.id);
       JOB_UI_STATE[j.id] = {
         cardOpen: card.open,
         logOpen: logDet ? logDet.open : false,
-        logScroll: logPre ? logPre.scrollTop : 0,
         scriptOpen: scrDet ? scrDet.open : false,
         analysisOpen: anaDet ? anaDet.open : false,
       };
@@ -692,20 +872,19 @@ async function loadJobs() {
   });
 
   let hasActive = false;
-  // Clear placeholder text if first render
   if (!list.querySelector("details.job-item")) list.innerHTML = "";
 
   const activeIds = new Set(jobs.map(j => "job-card-" + j.id));
-  Array.from(list.children).forEach(ch => {
-    if (!activeIds.has(ch.id)) ch.remove();
-  });
+  Array.from(list.children).forEach(ch => { if (!activeIds.has(ch.id)) ch.remove(); });
 
   jobs.forEach(j => {
-    const isOngoing = ["queued","render_queued","analyzing","scripting","rendering","awaiting_review"].includes(j.status);
+    const isOngoing = ["queued","render_queued","analyzing","scripting","rendering","awaiting_review","paused"].includes(j.status);
     if (["queued","render_queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
 
     let card = document.getElementById("job-card-" + j.id);
     const prevStatus = card ? card.dataset.status : null;
+    const prevOutCount = card ? parseInt(card.dataset.outCount || "0", 10) : 0;
+    const curOutCount = (j.outputs || []).length;
 
     if (!card) {
       card = document.createElement("details");
@@ -713,9 +892,10 @@ async function loadJobs() {
       card.className = "job-item";
       card.open = isOngoing;
       card.dataset.status = j.status;
+      card.dataset.outCount = String(curOutCount);
       card.innerHTML = `
         <summary class="job-head" style="cursor:pointer;list-style:none;">
-          <span><strong>#${esc(j.id)}</strong> — ${esc(j.render_mode)} (${esc(j.aspect_ratio)}) <span style="color:var(--muted);font-size:0.8rem;">· ${esc((j.topic_prompt || "").slice(0, 42))}${(j.topic_prompt || "").length > 42 ? "…" : ""}</span></span>
+          <span><strong>#${esc(j.id)}</strong> — ${esc(j.render_mode)} (${esc(j.aspect_ratio)}) <span style="color:var(--muted);font-size:0.8rem;">· ${esc((j.topic_prompt || "").slice(0, 40))}${(j.topic_prompt || "").length > 40 ? "…" : ""}</span></span>
           <span id="badge-${esc(j.id)}" class="badge st-${esc(j.status)}">${esc(j.status)}</span>
         </summary>
         <div id="job-body-${esc(j.id)}">${buildJobBodyHtml(j)}</div>
@@ -724,8 +904,7 @@ async function loadJobs() {
       return;
     }
 
-    // In-place update when status is unchanged (no flicker, log stays open & selectable!)
-    if (prevStatus === j.status) {
+    if (!forceRebuild && prevStatus === j.status) {
       const fill = document.getElementById("prog-fill-" + j.id);
       if (fill) fill.style.width = j.progress + "%";
       const lbl = document.getElementById("stage-lbl-" + j.id);
@@ -734,15 +913,18 @@ async function loadJobs() {
       if (logPre && j.logs && logPre.textContent !== j.logs) {
         logPre.textContent = j.logs;
         logPre.scrollTop = logPre.scrollHeight;
-      } else if (!logPre && j.logs) {
-        const body = document.getElementById("job-body-" + j.id);
-        if (body) body.innerHTML = buildJobBodyHtml(j);
+      }
+      // Update episode video list if a new episode just finished!
+      if (curOutCount !== prevOutCount) {
+        card.dataset.outCount = String(curOutCount);
+        const vwrap = document.getElementById("videos-wrap-" + j.id);
+        if (vwrap) vwrap.innerHTML = buildVideosHtml(j);
       }
       return;
     }
 
-    // Status changed (e.g. analyzing -> awaiting_review, or rendering -> done)
     card.dataset.status = j.status;
+    card.dataset.outCount = String(curOutCount);
     const badge = document.getElementById("badge-" + j.id);
     if (badge) {
       badge.className = "badge st-" + j.status;
@@ -750,8 +932,7 @@ async function loadJobs() {
     }
     const body = document.getElementById("job-body-" + j.id);
     if (body) body.innerHTML = buildJobBodyHtml(j);
-    // Auto-minimize when done/failed, expand when awaiting_review/ongoing
-    card.open = isOngoing;
+    card.open = forceRebuild ? (JOB_UI_STATE[j.id]?.cardOpen ?? isOngoing) : isOngoing;
     const st = JOB_UI_STATE[j.id];
     if (st) {
       const logDet = document.getElementById("det-log-" + j.id);
@@ -765,7 +946,91 @@ async function loadJobs() {
 
   clearInterval(pollTimer);
   if (hasActive) {
-    pollTimer = setInterval(loadJobs, 2500);
+    pollTimer = setInterval(() => loadJobs(false), 2500);
+  }
+}
+
+function renderPlaylist() {
+  PLAYLIST_ITEMS = [];
+  JOBS_CACHE.forEach(j => {
+    const outs = j.outputs || [];
+    if (outs.length > 0) {
+      outs.forEach(o => {
+        PLAYLIST_ITEMS.push({
+          jobId: j.id,
+          ep: o.episode,
+          title: o.title || j.topic_prompt,
+          duration: o.duration_sec,
+          mode: j.render_mode,
+          quality: o.quality || j.render_quality,
+          videoUrl: api(`/api/jobs/${j.id}/video?ep=${o.episode}`),
+          thumbUrl: api(`/api/jobs/${j.id}/thumbnail?ep=${o.episode}`),
+        });
+      });
+    } else if (j.status === "done" && j.output_mp4) {
+      PLAYLIST_ITEMS.push({
+        jobId: j.id,
+        ep: 1,
+        title: j.topic_prompt,
+        duration: j.target_seconds || 0,
+        mode: j.render_mode,
+        quality: j.render_quality,
+        videoUrl: api(`/api/jobs/${j.id}/video`),
+        thumbUrl: api(`/api/jobs/${j.id}/thumbnail?ep=1`),
+      });
+    }
+  });
+
+  const container = document.getElementById("playlistItems");
+  if (PLAYLIST_ITEMS.length === 0) {
+    container.innerHTML = `<p style="color:var(--muted);">Belum ada video yang selesai dirender.</p>`;
+    return;
+  }
+  container.innerHTML = PLAYLIST_ITEMS.map((item, idx) => `
+    <div class="pl-item ${idx === PLAYLIST_INDEX ? 'active' : ''}">
+      <div class="job-head">
+        <strong style="font-size:0.86rem;">${esc(item.title)}</strong>
+        <span class="badge st-done">Ep ${item.ep}</span>
+      </div>
+      <div style="font-size:0.76rem;color:var(--muted);margin-top:3px;">
+        #${esc(item.jobId)} · ${esc(item.mode)} · ${item.duration}s (${esc(item.quality)})
+      </div>
+      <div class="ctrl-bar">
+        <button class="btn-green-sm" onclick="playPlaylistIndex(${idx})">▶ Putar</button>
+        <a class="btn-ghost" style="text-decoration:none;" href="${item.videoUrl}" download="mesinvideo_${item.jobId}_ep${item.ep}.mp4">⬇ Download</a>
+        <button class="btn-danger" onclick="askDeleteJob('${esc(item.jobId)}')">🗑️ Hapus</button>
+      </div>
+    </div>
+  `).join("");
+
+  if (PLAYLIST_INDEX === -1 && PLAYLIST_ITEMS.length > 0) {
+    playPlaylistIndex(0);
+  }
+}
+
+function playPlaylistIndex(idx) {
+  if (idx < 0 || idx >= PLAYLIST_ITEMS.length) return;
+  PLAYLIST_INDEX = idx;
+  const item = PLAYLIST_ITEMS[idx];
+  const player = document.getElementById("plPlayer");
+  player.src = item.videoUrl;
+  player.play().catch(() => {});
+  document.getElementById("plNowTitle").textContent = `▶ ${item.title} (Ep ${item.ep})`;
+  document.getElementById("plMetaBox").innerHTML =
+    `Project <b>#${esc(item.jobId)}</b> · Mode: ${esc(item.mode)} · Durasi: ${item.duration}s`;
+  renderPlaylistHighlight();
+}
+
+function renderPlaylistHighlight() {
+  document.querySelectorAll("#playlistItems .pl-item").forEach((el, i) => {
+    el.classList.toggle("active", i === PLAYLIST_INDEX);
+  });
+}
+
+function playNextInPlaylist() {
+  if (!document.getElementById("plAutoNext").checked) return;
+  if (PLAYLIST_INDEX + 1 < PLAYLIST_ITEMS.length) {
+    playPlaylistIndex(PLAYLIST_INDEX + 1);
   }
 }
 

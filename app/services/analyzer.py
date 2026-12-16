@@ -142,9 +142,10 @@ def estimate_render_times(duration_sec: int) -> dict[str, str]:
     """Estimate render durations on 4-core CPU VPS."""
     d = max(15, min(3600, duration_sec))
     return {
+        "ai_storyboard": format_duration_id(max(15, int(d * 0.25))),
         "25d_story": format_duration_id(max(20, int(d * 0.35))),
-        "3d_draft": format_duration_id(max(30, int(d * 1.15))),
-        "3d_final": format_duration_id(max(60, int(d * 4.3))),
+        "3d_draft": format_duration_id(max(30, int(d * 0.65))),
+        "3d_final": format_duration_id(max(60, int(d * 3.5))),
     }
 
 
@@ -158,7 +159,7 @@ def pre_analyze_video(
     """Quickly inspect video duration, recommend best Style + Engine, and estimate render time."""
     info = probe_media_info(source_url, source_file)
     dur = min(3600, max(15, int(info["duration_sec"])))
-    episodes = max(1, math.ceil(dur / 600)) if dur > 600 else 1
+    episodes = max(1, math.ceil(dur / 180)) if dur > 180 else 1
     estimates = estimate_render_times(dur)
 
     style_summary = [
@@ -166,8 +167,8 @@ def pre_analyze_video(
         for s in styles
     ]
 
-    recommended_style_id = styles[0]["id"] if styles else "horor_kelir_25d"
-    reason = "Dipilih berdasarkan kecocokan tema dan efisiensi render."
+    recommended_style_id = styles[0]["id"] if styles else "ai_storyboard_cepat"
+    reason = "Dipilih untuk kecepatan render tinggi dengan visual berganti tiap adegan."
     detected_theme = info["title"]
 
     if settings.gemini_api_key:
@@ -211,9 +212,9 @@ Kembalikan HANYA JSON valid:
         "duration_label": format_duration_id(dur),
         "episodes_count": episodes,
         "episode_note": (
-            f"Karena durasi > 10 menit, video akan otomatis dibagi menjadi {episodes} episode (~10 menit/episode) dengan kalimat penyambung antar episode."
+            f"Video > 3 menit otomatis dibagi menjadi {episodes} episode (maks 3 menit/episode) dengan kalimat penyambung antar episode."
             if episodes > 1
-            else "Durasi <= 10 menit, diproses sebagai 1 episode utuh."
+            else "Durasi <= 3 menit, diproses sebagai 1 episode utuh."
         ),
         "estimates": estimates,
         "recommended_style_id": recommended_style_id,

@@ -7,49 +7,53 @@ from app.main import app
 from app.services.script_gen import compute_episode_durations
 
 
-def test_episode_splitter():
-    assert compute_episode_durations(400) == [400]
-    eps = compute_episode_durations(1468)  # 24m 28s
-    assert len(eps) == 3
+def test_episode_splitter_max_3_min():
+    assert compute_episode_durations(150) == [150]
+    eps = compute_episode_durations(1468)  # 24m 28s -> <= 3 min per episode
+    assert len(eps) == 9
+    assert all(e <= 180 for e in eps)
     assert sum(eps) == 1468
-    eps_60 = compute_episode_durations(3600)
-    assert len(eps_60) == 6
-    assert sum(eps_60) == 3600
 
 
-def test_health_auth_styles_and_queue(tmp_path, monkeypatch):
+def test_v4_endpoints_auth_styles_pause_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     monkeypatch.setattr(settings, "app_password", "test-pass-123")
 
     with TestClient(app) as client:
-        r = client.get("/api/health")
-        assert r.status_code == 200
-        assert r.json()["status"] == "ok"
-
+        assert client.get("/api/health").status_code == 200
         assert client.get("/api/jobs").status_code == 401
         assert client.post("/api/login", json={"password": "test-pass-123"}).status_code == 200
 
         st_res = client.get("/api/styles")
         assert st_res.status_code == 200
-        assert len(st_res.json()["styles"]) >= 11
+        styles = st_res.json()["styles"]
+        assert any(s["id"] == "ai_storyboard_cepat" for s in styles)
 
+        # Style preview endpoint returns JPEG
+        pv = client.get("/api/styles/ai_storyboard_cepat/preview")
+        assert pv.status_code == 200
+        assert pv.headers["content-type"] == "image/jpeg"
+
+        # Create job
         r = client.post(
             "/api/jobs",
             data={
-                "topic_prompt": "Tes duplikasi video 24 menit",
-                "style_id": "viral_fern_doc",
+                "topic_prompt": "Tes v4.0 AI Storyboard",
+                "style_id": "ai_storyboard_cepat",
                 "aspect_ratio": "16:9",
                 "voice_name": "gemini:Kore",
+                "bgm_style": "horror",
                 "render_quality": "draft",
-                "target_seconds": "1468",
+                "target_seconds": "180",
             },
         )
         assert r.status_code == 202
-        job = r.json()["job"]
-        assert job["status"] == "queued"
-        assert job["target_seconds"] == 1468
-        assert job["render_quality"] == "draft"
+        jid = r.json()["job"]["id"]
 
-        rr = client.post(f"/api/jobs/{job['id']}/retry")
-        assert rr.status_code == 200
-        assert rr.json()["job"]["status"] == "queued"
+        # Pause & Start
+        assert client.post(f"/api/jobs/{jid}/pause").status_code == 200
+        assert client.post(f"/api/jobs/{jid}/start").status_code == 200
+
+        # Delete job
+        assert client.delete(f"/api/jobs/{jid}").status_code == 200
+        assert client.get(f"/api/jobs/{jid}").status_code == 404

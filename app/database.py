@@ -14,6 +14,17 @@ _DB_LOCK = threading.Lock()
 
 BUILTIN_STYLES = [
     {
+        "id": "ai_storyboard_cepat",
+        "name": "AI Storyboard 2D / Motion Grafik (Cepat & Variatif)",
+        "render_mode": "ai_storyboard",
+        "description": "Engine cepat utama (~1-2 menit/episode): setiap segmen berganti visual/grafik + animasi kamera FFmpeg & BGM.",
+        "system_prompt": "Buat skrip visual per adegan yang kaya variasi, dengan kalimat narasi padat dan deskripsi adegan jelas.",
+        "camera_default": "push_in",
+        "lighting_default": "B",
+        "accent_color": "#38bdf8",
+        "bg_color": "#090d16",
+    },
+    {
         "id": "horor_kelir_25d",
         "name": "Horor Kelir Malam 2.5D",
         "render_mode": "25d_story",
@@ -219,6 +230,7 @@ def init_db() -> None:
                     camera_style TEXT NOT NULL DEFAULT 'auto',
                     pause_for_review INTEGER NOT NULL DEFAULT 1,
                     render_quality TEXT NOT NULL DEFAULT 'draft',
+                    bgm_style TEXT NOT NULL DEFAULT 'auto',
                     outputs_json TEXT,
                     plan_json TEXT,
                     analysis_json TEXT,
@@ -235,6 +247,7 @@ def init_db() -> None:
             _ensure_column(conn, "jobs", "camera_style", "TEXT NOT NULL DEFAULT 'auto'")
             _ensure_column(conn, "jobs", "pause_for_review", "INTEGER NOT NULL DEFAULT 1")
             _ensure_column(conn, "jobs", "render_quality", "TEXT NOT NULL DEFAULT 'draft'")
+            _ensure_column(conn, "jobs", "bgm_style", "TEXT NOT NULL DEFAULT 'auto'")
             _ensure_column(conn, "jobs", "outputs_json", "TEXT")
             _ensure_column(conn, "jobs", "plan_json", "TEXT")
 
@@ -329,6 +342,7 @@ def create_job(
     camera_style: str = "auto",
     pause_for_review: bool = True,
     render_quality: str = "draft",
+    bgm_style: str = "auto",
 ) -> dict[str, Any]:
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
@@ -340,8 +354,8 @@ def create_job(
                     id, created_at, updated_at, status, progress, stage_label,
                     source_url, source_file, topic_prompt, render_mode,
                     voice_name, aspect_ratio, target_seconds,
-                    style_id, watermark_text, voice_rate, camera_style, pause_for_review, render_quality, logs
-                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                    style_id, watermark_text, voice_rate, camera_style, pause_for_review, render_quality, bgm_style, logs
+                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
                 """,
                 (
                     job_id,
@@ -360,6 +374,7 @@ def create_job(
                     camera_style,
                     1 if pause_for_review else 0,
                     render_quality,
+                    bgm_style,
                 ),
             )
             conn.commit()
@@ -446,3 +461,11 @@ def append_log(job_id: str, line: str) -> None:
                 (entry, time.time(), job_id),
             )
             conn.commit()
+
+
+def delete_job(job_id: str) -> bool:
+    with _DB_LOCK:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+            conn.commit()
+            return cur.rowcount > 0

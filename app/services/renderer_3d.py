@@ -47,6 +47,7 @@ def _build_shot_html(
     height: int,
     duration_sec: float,
     threejs_setup_code: str,
+    fps: int = 24,
 ) -> str:
     """Create a self-contained Three.js shot.html implementing render.mjs's __info/__frame/__ready contract."""
     safe_title = json.dumps(title)
@@ -73,9 +74,9 @@ def _build_shot_html(
 <script type="module">
 import * as THREE from 'three';
 
-const W = {width}, H = {height}, FPS = 24;
+const W = {width}, H = {height}, FPS = {fps};
 const DURATION = {round(duration_sec + 1.0, 3)};
-const FRAMES = Math.max(24, Math.round(DURATION * FPS));
+const FRAMES = Math.max(12, Math.round(DURATION * FPS));
 const TITLE = {safe_title};
 const WATERMARK = {safe_wm};
 
@@ -130,8 +131,8 @@ scene.add(heroGroup);
 
 let customAnimate = null;
 try {{
-  const builder = new Function('THREE', 'heroGroup', {json.dumps(safe_setup)});
-  const fn = builder(THREE, heroGroup);
+  const builder = new Function('THREE', 'scene', 'camera', 'heroGroup', 'keyLight', 'rimLight', {json.dumps(safe_setup)});
+  const fn = builder(THREE, scene, camera, heroGroup, keyLight, rimLight);
   if (typeof fn === 'function') customAnimate = fn;
 }} catch (err) {{
   console.warn('Custom Three.js fallback activated:', err.message);
@@ -225,6 +226,7 @@ def render_3d_explainer_video(
     is_draft: bool = False,
     out_filename: str = "final_output.mp4",
     log_fn=None,
+    register_proc=None,
 ) -> Path:
     proj = job_dir / f"render_3d_{Path(out_filename).stem}"
     build = proj / "build"
@@ -254,6 +256,7 @@ def render_3d_explainer_video(
     )
 
     w, h = (1080, 1920) if aspect_ratio == "9:16" else (1280, 720)
+    fps = 12 if is_draft else 24
     shot_html = _build_shot_html(
         title=plan.get("title", "3D Explainer"),
         watermark_text=watermark_text,
@@ -263,6 +266,7 @@ def render_3d_explainer_video(
         height=h,
         duration_sec=duration_sec,
         threejs_setup_code=plan.get("threejs_setup_code", ""),
+        fps=fps,
     )
     (proj / "shot.html").write_text(shot_html, encoding="utf-8")
 
@@ -312,19 +316,23 @@ def render_3d_explainer_video(
     scale_args = ["--scale", "0.5"] if is_draft else ["--scale", "1"]
     target_video_name = "video_draft.mp4" if is_draft else "video.mp4"
     if log_fn:
-        mode_lbl = "Draft Ringan (0.5x)" if is_draft else "Final Full Quality (1x)"
+        mode_lbl = "Draft Ringan (0.5x, 12fps)" if is_draft else "Final Full Quality (1x, 24fps)"
         log_fn(f"Merender animasi 3D Three.js [{mode_lbl}] via headless Chromium + FFmpeg...")
 
-    proc = subprocess.run(
+    proc = subprocess.Popen(
         ["node", str(render_mjs), str(proj), *scale_args, "--out", target_video_name],
         cwd=str(engine_dir),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         env=env,
     )
+    if register_proc:
+        register_proc(proc)
+    stdout, stderr = proc.communicate()
     video_only = build / target_video_name
     if proc.returncode != 0 or not video_only.exists():
-        raise RuntimeError(f"Render 3D gagal:\n{proc.stderr[-1500:]}\n{proc.stdout[-800:]}")
+        raise RuntimeError(f"Render 3D gagal:\n{stderr[-1500:]}\n{stdout[-800:]}")
 
     if log_fn:
         log_fn("Menggabungkan audio narasi dengan video 3D...")
