@@ -218,6 +218,8 @@ def init_db() -> None:
                     voice_rate TEXT NOT NULL DEFAULT '+0%',
                     camera_style TEXT NOT NULL DEFAULT 'auto',
                     pause_for_review INTEGER NOT NULL DEFAULT 1,
+                    render_quality TEXT NOT NULL DEFAULT 'draft',
+                    outputs_json TEXT,
                     plan_json TEXT,
                     analysis_json TEXT,
                     script_text TEXT,
@@ -232,6 +234,8 @@ def init_db() -> None:
             _ensure_column(conn, "jobs", "voice_rate", "TEXT NOT NULL DEFAULT '+0%'")
             _ensure_column(conn, "jobs", "camera_style", "TEXT NOT NULL DEFAULT 'auto'")
             _ensure_column(conn, "jobs", "pause_for_review", "INTEGER NOT NULL DEFAULT 1")
+            _ensure_column(conn, "jobs", "render_quality", "TEXT NOT NULL DEFAULT 'draft'")
+            _ensure_column(conn, "jobs", "outputs_json", "TEXT")
             _ensure_column(conn, "jobs", "plan_json", "TEXT")
 
             conn.execute(
@@ -324,6 +328,7 @@ def create_job(
     voice_rate: str = "+0%",
     camera_style: str = "auto",
     pause_for_review: bool = True,
+    render_quality: str = "draft",
 ) -> dict[str, Any]:
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
@@ -335,8 +340,8 @@ def create_job(
                     id, created_at, updated_at, status, progress, stage_label,
                     source_url, source_file, topic_prompt, render_mode,
                     voice_name, aspect_ratio, target_seconds,
-                    style_id, watermark_text, voice_rate, camera_style, pause_for_review, logs
-                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                    style_id, watermark_text, voice_rate, camera_style, pause_for_review, render_quality, logs
+                ) VALUES (?, ?, ?, 'queued', 0, 'Menunggu antrean...', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
                 """,
                 (
                     job_id,
@@ -354,6 +359,7 @@ def create_job(
                     voice_rate,
                     camera_style,
                     1 if pause_for_review else 0,
+                    render_quality,
                 ),
             )
             conn.commit()

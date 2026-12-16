@@ -32,6 +32,7 @@ from app.database import (
     list_styles,
     update_job,
 )
+from app.services.analyzer import pre_analyze_video
 from app.worker import start_worker, stop_worker
 
 
@@ -177,8 +178,34 @@ def api_get_job(job_id: str):
     return job
 
 
+@app.post("/api/pre-analyze", dependencies=[Depends(require_auth)])
+async def api_pre_analyze(
+    source_url: Optional[str] = Form(None),
+    topic_prompt: str = Form(""),
+    video_file: Optional[UploadFile] = File(None),
+):
+    saved_file: Optional[str] = None
+    if video_file and video_file.filename:
+        uploads_dir = settings.data_path / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+        dest = uploads_dir / f"probe_{Path(video_file.filename).name}"
+        with dest.open("wb") as f:
+            shutil.copyfileobj(video_file.file, f)
+        saved_file = str(dest)
+
+    clean_url = source_url.strip() if source_url and source_url.strip() else None
+    result = pre_analyze_video(
+        source_url=clean_url,
+        source_file=saved_file,
+        topic_prompt=topic_prompt.strip(),
+        styles=list_styles(),
+    )
+    return result
+
+
 class ResumePayload(BaseModel):
     script_text: str
+    render_quality: str = "draft"
 
 
 @app.post("/api/jobs", dependencies=[Depends(require_auth)])
@@ -187,13 +214,14 @@ async def api_create_job(
     source_url: Optional[str] = Form(None),
     style_id: str = Form("horor_kelir_25d"),
     render_mode: Optional[str] = Form(None),
-    voice_name: str = Form("id-ID-ArdiNeural"),
+    voice_name: str = Form("gemini:Kore"),
     voice_rate: str = Form("+0%"),
     aspect_ratio: str = Form("16:9"),
     target_seconds: int = Form(0),
     watermark_text: str = Form("uinsuku.cloud"),
     camera_style: str = Form("auto"),
     pause_for_review: bool = Form(True),
+    render_quality: str = Form("draft"),
     video_file: Optional[UploadFile] = File(None),
 ):
     style = get_style(style_id)
@@ -202,6 +230,8 @@ async def api_create_job(
         raise HTTPException(status_code=400, detail="render_mode tidak valid.")
     if aspect_ratio not in ("16:9", "9:16"):
         raise HTTPException(status_code=400, detail="aspect_ratio harus 16:9 atau 9:16.")
+    if render_quality not in ("draft", "final"):
+        render_quality = "draft"
 
     saved_file_path: Optional[str] = None
     if video_file and video_file.filename:
@@ -214,7 +244,7 @@ async def api_create_job(
         saved_file_path = str(dest)
 
     clean_url = source_url.strip() if source_url and source_url.strip() else None
-    clamped_secs = 0 if target_seconds <= 0 else max(15, min(900, target_seconds))
+    clamped_secs = 0 if target_seconds <= 0 else max(15, min(3600, target_seconds))
 
     job = create_job(
         source_url=clean_url,
@@ -229,6 +259,7 @@ async def api_create_job(
         voice_rate=voice_rate,
         camera_style=camera_style,
         pause_for_review=pause_for_review,
+        render_quality=render_quality,
     )
     return JSONResponse(status_code=202, content={"job": job})
 
@@ -242,30 +273,39 @@ def api_resume_job(job_id: str, payload: ResumePayload):
         raise HTTPException(status_code=400, detail="Plan belum tersedia untuk job ini.")
     if not payload.script_text.strip():
         raise HTTPException(status_code=400, detail="Skrip tidak boleh kosong.")
+    q = payload.render_quality if payload.render_quality in ("draft", "final") else "draft"
 
     update_job(
         job_id,
         script_text=payload.script_text.strip(),
+        render_quality=q,
         status="render_queued",
         progress=48,
-        stage_label="Masuk antrean Voiceover & Render...",
+        stage_label=f"Masuk antrean Voiceover & Render ({q.upper()})...",
         error_message=None,
     )
     return {"job": get_job(job_id)}
 
 
 @app.get("/api/jobs/{job_id}/video", dependencies=[Depends(require_auth)])
-def api_download_video(job_id: str):
+def api_download_video(job_id: str, ep: int = 1):
     job = get_job(job_id)
-    if not job or not job.get("output_mp4"):
+    if not job:
+        raise HTTPException(status_code=404, detail="Job tidak ditemukan.")
+    target_path = job.get("output_mp4")
+    outputs = job.get("outputs") or []
+    if outputs:
+        match = next((o for o in outputs if o.get("episode") == ep), outputs[0])
+        target_path = match.get("file")
+    if not target_path:
         raise HTTPException(status_code=404, detail="Video belum tersedia.")
-    mp4 = Path(job["output_mp4"])
+    mp4 = Path(target_path)
     if not mp4.exists():
         raise HTTPException(status_code=404, detail="File MP4 tidak ditemukan di server.")
     return FileResponse(
         path=str(mp4),
         media_type="video/mp4",
-        filename=f"mesinvideo_{job_id}.mp4",
+        filename=f"mesinvideo_{job_id}_ep{ep}.mp4",
     )
 
 

@@ -222,9 +222,11 @@ def render_3d_explainer_video(
     duration_sec: float,
     aspect_ratio: str,
     watermark_text: str = "uinsuku.cloud",
+    is_draft: bool = False,
+    out_filename: str = "final_output.mp4",
     log_fn=None,
 ) -> Path:
-    proj = job_dir / "render_3d"
+    proj = job_dir / f"render_3d_{Path(out_filename).stem}"
     build = proj / "build"
     if proj.exists():
         shutil.rmtree(proj)
@@ -305,26 +307,29 @@ def render_3d_explainer_video(
                         log_fn(f"Auto-QA Gemini Vision: {qa_text}")
         except Exception as qa_exc:
             if log_fn:
-                log_fn(f"Auto-QA dilewati ({qa_exc}), lanjut render penuh...")
+                log_fn(f"Auto-QA dilewati ({qa_exc}), lanjut render...")
 
+    scale_args = ["--scale", "0.5"] if is_draft else ["--scale", "1"]
+    target_video_name = "video_draft.mp4" if is_draft else "video.mp4"
     if log_fn:
-        log_fn("Merender animasi 3D Three.js via headless Chromium + FFmpeg...")
+        mode_lbl = "Draft Ringan (0.5x)" if is_draft else "Final Full Quality (1x)"
+        log_fn(f"Merender animasi 3D Three.js [{mode_lbl}] via headless Chromium + FFmpeg...")
 
     proc = subprocess.run(
-        ["node", str(render_mjs), str(proj), "--out", "video.mp4"],
+        ["node", str(render_mjs), str(proj), *scale_args, "--out", target_video_name],
         cwd=str(engine_dir),
         capture_output=True,
         text=True,
         env=env,
     )
-    video_only = build / "video.mp4"
+    video_only = build / target_video_name
     if proc.returncode != 0 or not video_only.exists():
         raise RuntimeError(f"Render 3D gagal:\n{proc.stderr[-1500:]}\n{proc.stdout[-800:]}")
 
     if log_fn:
         log_fn("Menggabungkan audio narasi dengan video 3D...")
 
-    out_mp4 = job_dir / "final_output.mp4"
+    out_mp4 = job_dir / out_filename
     subprocess.run(
         [
             "ffmpeg", "-y", "-v", "error",

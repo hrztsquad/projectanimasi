@@ -98,9 +98,11 @@ def render_25d_video(
     duration_sec: float,
     aspect_ratio: str,
     watermark_text: str = "uinsuku.cloud",
+    is_draft: bool = False,
+    out_filename: str = "final_output.mp4",
     log_fn=None,
 ) -> Path:
-    work = job_dir / "render_25d"
+    work = job_dir / f"render_25d_{Path(out_filename).stem}"
     if work.exists():
         shutil.rmtree(work)
     shutil.copytree(HORROR_TEMPLATE_DIR, work)
@@ -126,15 +128,18 @@ def render_25d_video(
     if not _has_nvenc():
         if log_fn:
             log_fn("Menggunakan CPU encoder libx264...")
+        preset = "ultrafast" if is_draft else "medium"
+        crf = "26" if is_draft else "20"
         code = code.replace(
             '"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0",',
-            '"-c:v", "libx264", "-preset", "medium", "-crf", "20",',
+            f'"-c:v", "libx264", "-preset", "{preset}", "-crf", "{crf}",',
         )
 
     render_script.write_text(code, encoding="utf-8")
 
     if log_fn:
-        log_fn("Merender frame animasi 2.5D menjadi MP4...")
+        lbl = "Draft Ringan" if is_draft else "Final Full Quality"
+        log_fn(f"Merender frame animasi 2.5D [{lbl}] menjadi MP4...")
 
     proc = subprocess.run(
         ["python3", str(render_script)],
@@ -147,7 +152,7 @@ def render_25d_video(
         raise RuntimeError(f"Render 2.5D gagal:\n{proc.stderr[-1500:]}\n{proc.stdout[-800:]}")
 
     raw_mp4 = work / "output_25d.mp4"
-    final_mp4 = job_dir / "final_output.mp4"
+    final_mp4 = job_dir / out_filename
 
     if aspect_ratio == "9:16":
         if log_fn:

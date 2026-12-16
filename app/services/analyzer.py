@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Optional
+
+import httpx
 
 from app.config import BASE_DIR, settings
 
@@ -54,6 +58,147 @@ def _extract_json(text: str) -> dict[str, Any]:
         return {"raw_analysis": text, "shots": [], "remake_blueprint": text}
 
 
+def probe_media_info(source_url: Optional[str], source_file: Optional[str]) -> dict[str, Any]:
+    """Get exact duration and title using yt-dlp (URL) or ffprobe (local file)."""
+    if source_url:
+        try:
+            proc = subprocess.run(
+                ["yt-dlp", "--dump-single-json", "--no-playlist", "--skip-download", source_url],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                meta = json.loads(proc.stdout)
+                return {
+                    "title": meta.get("title") or "Video Referensi",
+                    "duration_sec": int(meta.get("duration") or 60),
+                    "description": (meta.get("description") or "")[:600],
+                }
+        except Exception:
+            pass
+    if source_file and Path(source_file).exists():
+        try:
+            proc = subprocess.run(
+                [
+                    "ffprobe", "-v", "error",
+                    "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    source_file,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return {
+                    "title": Path(source_file).stem,
+                    "duration_sec": int(float(proc.stdout.strip())),
+                    "description": "",
+                }
+        except Exception:
+            pass
+    return {"title": "Video Referensi", "duration_sec": 60, "description": ""}
+
+
+def format_duration_id(seconds: int) -> str:
+    h = seconds // 3600
+    m = (seconds % 3600) // 60
+    s = seconds % 60
+    parts = []
+    if h:
+        parts.append(f"{h} jam")
+    if m:
+        parts.append(f"{m} menit")
+    if s or not parts:
+        parts.append(f"{s} detik")
+    return " ".join(parts)
+
+
+def estimate_render_times(duration_sec: int) -> dict[str, str]:
+    """Estimate render durations on 4-core CPU VPS."""
+    d = max(15, min(3600, duration_sec))
+    return {
+        "25d_story": format_duration_id(max(20, int(d * 0.35))),
+        "3d_draft": format_duration_id(max(30, int(d * 1.15))),
+        "3d_final": format_duration_id(max(60, int(d * 4.3))),
+    }
+
+
+def pre_analyze_video(
+    *,
+    source_url: Optional[str],
+    source_file: Optional[str],
+    topic_prompt: str,
+    styles: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Quickly inspect video duration, recommend best Style + Engine, and estimate render time."""
+    info = probe_media_info(source_url, source_file)
+    dur = min(3600, max(15, int(info["duration_sec"])))
+    episodes = max(1, math.ceil(dur / 600)) if dur > 600 else 1
+    estimates = estimate_render_times(dur)
+
+    style_summary = [
+        {"id": s["id"], "name": s["name"], "render_mode": s["render_mode"], "description": s["description"]}
+        for s in styles
+    ]
+
+    recommended_style_id = styles[0]["id"] if styles else "horor_kelir_25d"
+    reason = "Dipilih berdasarkan kecocokan tema dan efisiensi render."
+    detected_theme = info["title"]
+
+    if settings.gemini_api_key:
+        prompt = f"""Analisis metadata video ini dan rekomendasikan 1 style paling cocok dari daftar.
+Judul video: {info['title']}
+Durasi: {dur} detik ({format_duration_id(dur)})
+Deskripsi singkat: {info['description']}
+Catatan pengguna: {topic_prompt}
+
+Daftar Style tersedia:
+{json.dumps(style_summary, ensure_ascii=False)}
+
+Kembalikan HANYA JSON valid:
+{{
+  "recommended_style_id": "id_style_dari_daftar",
+  "detected_theme": "ringkasan 1 kalimat tema/gaya video ini",
+  "reason": "alasan 1-2 kalimat mengapa style ini paling cocok"
+}}"""
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.watch_gemini_model}:generateContent"
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                r = client.post(
+                    url,
+                    headers={"x-goog-api-key": settings.gemini_api_key},
+                    json={"contents": [{"parts": [{"text": prompt}]}]},
+                )
+                if r.status_code == 200:
+                    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    parsed = _extract_json(txt)
+                    cand = parsed.get("recommended_style_id")
+                    if any(s["id"] == cand for s in styles):
+                        recommended_style_id = cand
+                    reason = parsed.get("reason") or reason
+                    detected_theme = parsed.get("detected_theme") or detected_theme
+        except Exception:
+            pass
+
+    return {
+        "title": info["title"],
+        "duration_sec": dur,
+        "duration_label": format_duration_id(dur),
+        "episodes_count": episodes,
+        "episode_note": (
+            f"Karena durasi > 10 menit, video akan otomatis dibagi menjadi {episodes} episode (~10 menit/episode) dengan kalimat penyambung antar episode."
+            if episodes > 1
+            else "Durasi <= 10 menit, diproses sebagai 1 episode utuh."
+        ),
+        "estimates": estimates,
+        "recommended_style_id": recommended_style_id,
+        "detected_theme": detected_theme,
+        "reason": reason,
+    }
+
+
 def analyze_reference_video(
     *,
     source_url: Optional[str],
@@ -62,12 +207,16 @@ def analyze_reference_video(
     log_fn=None,
 ) -> dict[str, Any]:
     """Analyze a reference video using claude-video's Gemini engine."""
+    info = probe_media_info(source_url, source_file)
+    exact_dur = min(3600, max(15, int(info["duration_sec"])))
+
     if not source_url and not source_file:
         if log_fn:
             log_fn("Tidak ada video referensi; membuat blueprint langsung dari topik.")
         return {
             "title_guess": topic_prompt[:60],
             "language": "id",
+            "duration_estimate_sec": 60,
             "hook_strategy": "Mulai dengan pertanyaan atau pernyataan tajam di 3 detik pertama.",
             "pacing": "medium",
             "visual_style": "Sinematik kontras tinggi",
@@ -85,7 +234,7 @@ def analyze_reference_video(
     try:
         if source_url and cv_gemini.is_youtube(source_url):
             if log_fn:
-                log_fn(f"Mengirim URL YouTube langsung ke Gemini ({settings.watch_gemini_model})...")
+                log_fn(f"Mengirim URL YouTube (durasi asli {format_duration_id(exact_dur)}) ke Gemini ({settings.watch_gemini_model})...")
             video_ref = {"uri": source_url}
         else:
             work_dir = Path(tempfile.mkdtemp(prefix="mv-dl-"))
@@ -113,7 +262,9 @@ def analyze_reference_video(
             key=key,
             timeout=600,
         )
-        return _extract_json(res["text"])
+        parsed = _extract_json(res["text"])
+        parsed["duration_estimate_sec"] = exact_dur
+        return parsed
     finally:
         if uploaded:
             try:
