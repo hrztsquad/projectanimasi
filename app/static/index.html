@@ -586,6 +586,63 @@ async function resumeJob(id, quality, customScriptOverride = null) {
   await loadJobs();
 }
 
+const JOB_UI_STATE = {}; // remember user's manual open/close & log scroll per job
+
+function buildJobBodyHtml(j) {
+  let videosHtml = "";
+  const outs = j.outputs || [];
+  if (outs.length > 0) {
+    videosHtml = outs.map(o => `
+      <div class="ep-box">
+        <strong style="font-size:0.82rem;color:var(--accent);">Episode ${o.episode}: ${esc(o.title)} (${o.duration_sec}s · ${esc(o.quality || j.render_quality)})</strong>
+        <video controls src="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}"></video>
+        <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}" download="mesinvideo_${j.id}_ep${o.episode}.mp4">⬇ Download Episode ${o.episode}</a>
+      </div>
+    `).join("");
+  } else if (j.status === "done" && j.output_mp4) {
+    videosHtml = `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
+       <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`;
+  }
+
+  const upgradeFinalBtn = (j.status === "done" && j.render_quality === "draft" && j.script_text)
+    ? `<button class="btn-final" style="margin-top:8px;" onclick="resumeJob('${esc(j.id)}', 'final', ${JSON.stringify(j.script_text).replace(/"/g, '&quot;')})">🎬 Upgrade &amp; Render Final Full Quality</button>`
+    : "";
+
+  const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
+  const reviewHtml = j.status === "awaiting_review"
+    ? `<div class="review-box">
+         <strong style="font-size:0.84rem;color:var(--accent);">✏️ Crosscheck &amp; Edit Skrip sebelum VO &amp; Render:</strong>
+         <textarea id="edit-script-${esc(j.id)}">${esc(j.script_text || "")}</textarea>
+         <div class="row-2" style="margin-top:8px;">
+           <button class="btn-draft" onclick="resumeJob('${esc(j.id)}', 'draft')">⚡ Render Draft Ringan (4x Cepat)</button>
+           <button class="btn-final" onclick="resumeJob('${esc(j.id)}', 'final')">🎬 Render Final Full Quality</button>
+         </div>
+       </div>`
+    : "";
+  const scriptHtml = (j.script_text && j.status !== "awaiting_review")
+    ? `<details id="det-script-${esc(j.id)}" style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Lihat Skrip &amp; Shot Plan</summary><div class="logs">${esc(j.script_text)}</div></details>`
+    : "";
+  const analysisHtml = j.analysis
+    ? `<details id="det-analysis-${esc(j.id)}" style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Bedah Shot (rea-video)</summary><div class="logs">${esc(JSON.stringify(j.analysis, null, 2))}</div></details>`
+    : "";
+  const logsHtml = j.logs
+    ? `<details id="det-log-${esc(j.id)}" style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Log Proses</summary><div id="log-pre-${esc(j.id)}" class="logs">${esc(j.logs)}</div></details>`
+    : "";
+
+  return `
+    <div style="font-size:0.85rem;color:#cbd5e1;margin-top:8px;">${esc(j.topic_prompt)}</div>
+    <div class="progress-bar"><div id="prog-fill-${esc(j.id)}" class="progress-fill" style="width:${j.progress}%"></div></div>
+    <div id="stage-lbl-${esc(j.id)}" style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
+    ${errHtml}
+    ${reviewHtml}
+    ${videosHtml}
+    ${upgradeFinalBtn}
+    ${scriptHtml}
+    ${analysisHtml}
+    ${logsHtml}
+  `;
+}
+
 async function loadJobs() {
   if (document.activeElement && document.activeElement.id && document.activeElement.id.startsWith("edit-script-")) {
     return;
@@ -599,65 +656,96 @@ async function loadJobs() {
     list.innerHTML = `<p style="color:var(--muted)">Belum ada job. Mulai buat video pertama Anda di sebelah kiri.</p>`;
     return;
   }
+
+  // Save current open/scroll state before any update
+  jobs.forEach(j => {
+    const card = document.getElementById("job-card-" + j.id);
+    if (card) {
+      const logDet = document.getElementById("det-log-" + j.id);
+      const logPre = document.getElementById("log-pre-" + j.id);
+      const scrDet = document.getElementById("det-script-" + j.id);
+      const anaDet = document.getElementById("det-analysis-" + j.id);
+      JOB_UI_STATE[j.id] = {
+        cardOpen: card.open,
+        logOpen: logDet ? logDet.open : false,
+        logScroll: logPre ? logPre.scrollTop : 0,
+        scriptOpen: scrDet ? scrDet.open : false,
+        analysisOpen: anaDet ? anaDet.open : false,
+      };
+    }
+  });
+
   let hasActive = false;
-  list.innerHTML = jobs.map(j => {
+  // Clear placeholder text if first render
+  if (!list.querySelector("details.job-item")) list.innerHTML = "";
+
+  const activeIds = new Set(jobs.map(j => "job-card-" + j.id));
+  Array.from(list.children).forEach(ch => {
+    if (!activeIds.has(ch.id)) ch.remove();
+  });
+
+  jobs.forEach(j => {
+    const isOngoing = ["queued","render_queued","analyzing","scripting","rendering","awaiting_review"].includes(j.status);
     if (["queued","render_queued","analyzing","scripting","rendering"].includes(j.status)) hasActive = true;
 
-    let videosHtml = "";
-    const outs = j.outputs || [];
-    if (outs.length > 0) {
-      videosHtml = outs.map(o => `
-        <div class="ep-box">
-          <strong style="font-size:0.82rem;color:var(--accent);">Episode ${o.episode}: ${esc(o.title)} (${o.duration_sec}s · ${esc(o.quality || j.render_quality)})</strong>
-          <video controls src="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}"></video>
-          <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video?ep=' + o.episode)}" download="mesinvideo_${j.id}_ep${o.episode}.mp4">⬇ Download Episode ${o.episode}</a>
-        </div>
-      `).join("");
-    } else if (j.status === "done" && j.output_mp4) {
-      videosHtml = `<video controls src="${api('/api/jobs/' + j.id + '/video')}"></video>
-         <a class="dl-link" href="${api('/api/jobs/' + j.id + '/video')}" download="mesinvideo_${j.id}.mp4">⬇ Download MP4</a>`;
+    let card = document.getElementById("job-card-" + j.id);
+    const prevStatus = card ? card.dataset.status : null;
+
+    if (!card) {
+      card = document.createElement("details");
+      card.id = "job-card-" + j.id;
+      card.className = "job-item";
+      card.open = isOngoing;
+      card.dataset.status = j.status;
+      card.innerHTML = `
+        <summary class="job-head" style="cursor:pointer;list-style:none;">
+          <span><strong>#${esc(j.id)}</strong> — ${esc(j.render_mode)} (${esc(j.aspect_ratio)}) <span style="color:var(--muted);font-size:0.8rem;">· ${esc((j.topic_prompt || "").slice(0, 42))}${(j.topic_prompt || "").length > 42 ? "…" : ""}</span></span>
+          <span id="badge-${esc(j.id)}" class="badge st-${esc(j.status)}">${esc(j.status)}</span>
+        </summary>
+        <div id="job-body-${esc(j.id)}">${buildJobBodyHtml(j)}</div>
+      `;
+      list.appendChild(card);
+      return;
     }
 
-    const upgradeFinalBtn = (j.status === "done" && j.render_quality === "draft" && j.script_text)
-      ? `<button class="btn-final" style="margin-top:8px;" onclick="resumeJob('${esc(j.id)}', 'final', ${JSON.stringify(j.script_text).replace(/"/g, '&quot;')})">🎬 Upgrade &amp; Render Final Full Quality</button>`
-      : "";
+    // In-place update when status is unchanged (no flicker, log stays open & selectable!)
+    if (prevStatus === j.status) {
+      const fill = document.getElementById("prog-fill-" + j.id);
+      if (fill) fill.style.width = j.progress + "%";
+      const lbl = document.getElementById("stage-lbl-" + j.id);
+      if (lbl) lbl.textContent = `${j.stage_label} (${j.progress}%)`;
+      const logPre = document.getElementById("log-pre-" + j.id);
+      if (logPre && j.logs && logPre.textContent !== j.logs) {
+        logPre.textContent = j.logs;
+        logPre.scrollTop = logPre.scrollHeight;
+      } else if (!logPre && j.logs) {
+        const body = document.getElementById("job-body-" + j.id);
+        if (body) body.innerHTML = buildJobBodyHtml(j);
+      }
+      return;
+    }
 
-    const errHtml = j.error_message ? `<div class="err">${esc(j.error_message)}</div>` : "";
-    const reviewHtml = j.status === "awaiting_review"
-      ? `<div class="review-box">
-           <strong style="font-size:0.84rem;color:var(--accent);">✏️ Crosscheck &amp; Edit Skrip sebelum VO &amp; Render:</strong>
-           <textarea id="edit-script-${esc(j.id)}">${esc(j.script_text || "")}</textarea>
-           <div class="row-2" style="margin-top:8px;">
-             <button class="btn-draft" onclick="resumeJob('${esc(j.id)}', 'draft')">⚡ Render Draft Ringan (4x Cepat)</button>
-             <button class="btn-final" onclick="resumeJob('${esc(j.id)}', 'final')">🎬 Render Final Full Quality</button>
-           </div>
-         </div>`
-      : "";
-    const scriptHtml = (j.script_text && j.status !== "awaiting_review")
-      ? `<details style="margin-top:8px;"><summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Lihat Skrip &amp; Shot Plan</summary><div class="logs">${esc(j.script_text)}</div></details>`
-      : "";
-    const analysisHtml = j.analysis
-      ? `<details style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Bedah Shot (rea-video)</summary><div class="logs">${esc(JSON.stringify(j.analysis, null, 2))}</div></details>`
-      : "";
-    return `
-      <div class="job-item">
-        <div class="job-head">
-          <strong>#${esc(j.id)} — ${esc(j.render_mode)} (${esc(j.aspect_ratio)})</strong>
-          <span class="badge st-${esc(j.status)}">${esc(j.status)}</span>
-        </div>
-        <div style="font-size:0.85rem;color:#cbd5e1;margin-top:4px;">${esc(j.topic_prompt)}</div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
-        <div style="font-size:0.78rem;color:var(--muted);">${esc(j.stage_label)} (${j.progress}%)</div>
-        ${errHtml}
-        ${reviewHtml}
-        ${videosHtml}
-        ${upgradeFinalBtn}
-        ${scriptHtml}
-        ${analysisHtml}
-        ${j.logs ? `<details style="margin-top:6px;"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;">Lihat Log Proses</summary><div class="logs">${esc(j.logs)}</div></details>` : ""}
-      </div>
-    `;
-  }).join("");
+    // Status changed (e.g. analyzing -> awaiting_review, or rendering -> done)
+    card.dataset.status = j.status;
+    const badge = document.getElementById("badge-" + j.id);
+    if (badge) {
+      badge.className = "badge st-" + j.status;
+      badge.textContent = j.status;
+    }
+    const body = document.getElementById("job-body-" + j.id);
+    if (body) body.innerHTML = buildJobBodyHtml(j);
+    // Auto-minimize when done/failed, expand when awaiting_review/ongoing
+    card.open = isOngoing;
+    const st = JOB_UI_STATE[j.id];
+    if (st) {
+      const logDet = document.getElementById("det-log-" + j.id);
+      if (logDet && st.logOpen) logDet.open = true;
+      const scrDet = document.getElementById("det-script-" + j.id);
+      if (scrDet && st.scriptOpen) scrDet.open = true;
+      const anaDet = document.getElementById("det-analysis-" + j.id);
+      if (anaDet && st.analysisOpen) anaDet.open = true;
+    }
+  });
 
   clearInterval(pollTimer);
   if (hasActive) {

@@ -63,10 +63,10 @@ def probe_media_info(source_url: Optional[str], source_file: Optional[str]) -> d
     if source_url:
         try:
             proc = subprocess.run(
-                ["yt-dlp", "--dump-single-json", "--no-playlist", "--skip-download", source_url],
+                [sys.executable, "-m", "yt_dlp", "--dump-single-json", "--no-playlist", "--skip-download", source_url],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=35,
             )
             if proc.returncode == 0 and proc.stdout.strip():
                 meta = json.loads(proc.stdout)
@@ -74,9 +74,30 @@ def probe_media_info(source_url: Optional[str], source_file: Optional[str]) -> d
                     "title": meta.get("title") or "Video Referensi",
                     "duration_sec": int(meta.get("duration") or 60),
                     "description": (meta.get("description") or "")[:600],
+                    "probe_ok": True,
                 }
         except Exception:
             pass
+        # Fallback: ask Gemini directly for YouTube URL duration/title if yt-dlp couldn't fetch metadata
+        if cv_gemini.is_youtube(source_url) and settings.gemini_api_key:
+            try:
+                res = cv_gemini.ask(
+                    {"uri": source_url},
+                    'Kembalikan HANYA JSON valid: {"title": "judul video", "duration_sec": 120, "description": "ringkasan 1 kalimat"}',
+                    model=settings.watch_gemini_model,
+                    key=settings.gemini_api_key,
+                    timeout=45,
+                )
+                gmeta = _extract_json(res["text"])
+                if int(gmeta.get("duration_sec") or 0) > 0:
+                    return {
+                        "title": gmeta.get("title") or "Video YouTube",
+                        "duration_sec": int(gmeta["duration_sec"]),
+                        "description": str(gmeta.get("description") or "")[:600],
+                        "probe_ok": True,
+                    }
+            except Exception:
+                pass
     if source_file and Path(source_file).exists():
         try:
             proc = subprocess.run(
@@ -95,10 +116,11 @@ def probe_media_info(source_url: Optional[str], source_file: Optional[str]) -> d
                     "title": Path(source_file).stem,
                     "duration_sec": int(float(proc.stdout.strip())),
                     "description": "",
+                    "probe_ok": True,
                 }
         except Exception:
             pass
-    return {"title": "Video Referensi", "duration_sec": 60, "description": ""}
+    return {"title": "Video Referensi (Metadata tidak terbaca)", "duration_sec": 60, "description": "", "probe_ok": False}
 
 
 def format_duration_id(seconds: int) -> str:
