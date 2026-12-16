@@ -165,22 +165,9 @@ def api_preview_style(style_id: str):
     st = get_style(style_id)
     if not st:
         raise HTTPException(status_code=404, detail="Style tidak ditemukan.")
-    from app.services.renderer_storyboard import _hex_to_rgb
-    img = _draw_scene_card(
-        idx=1,
-        total=4,
-        text="Contoh tampilan subtitle & visual adegan untuk style ini.",
-        title=st["name"],
-        visual_cue=st["description"][:80] or st["name"],
-        accent_rgb=_hex_to_rgb(st.get("accent_color", "#38bdf8")),
-        bg_rgb=_hex_to_rgb(st.get("bg_color", "#0b1120"), (11, 17, 32)),
-        watermark_text="uinsuku.cloud",
-        width=854,
-        height=480,
-    )
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=88)
-    return Response(content=buf.getvalue(), media_type="image/jpeg")
+    from app.services.style_preview import get_or_build_style_preview
+    jpg_path = get_or_build_style_preview(st)
+    return FileResponse(str(jpg_path), media_type="image/jpeg")
 
 
 @app.delete("/api/styles/{style_id}", dependencies=[Depends(require_auth)])

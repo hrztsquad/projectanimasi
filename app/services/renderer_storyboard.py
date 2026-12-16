@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import io
 import math
 import random
 import subprocess
 import textwrap
+import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import httpx
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from app.config import BASE_DIR
@@ -38,6 +41,70 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageF
     return ImageFont.load_default()
 
 
+def fetch_ai_image(prompt: str, width: int, height: int, seed: int = 42) -> Optional[Image.Image]:
+    """Fetch a real AI illustration from Pollinations.ai (free, no API key required)."""
+    clean_prompt = f"{prompt}, cinematic lighting, high detail, atmospheric, digital art, no text, no watermark"
+    encoded = urllib.parse.quote(clean_prompt[:320], safe="")
+    url = f"https://image.pollinations.ai/prompt/{encoded}?width={width}&height={height}&nologo=true&seed={seed}"
+    try:
+        with httpx.Client(timeout=25.0, follow_redirects=True) as client:
+            resp = client.get(url)
+            if resp.status_code == 200 and len(resp.content) > 2000:
+                return Image.open(io.BytesIO(resp.content)).convert("RGB")
+    except Exception:
+        pass
+    return None
+
+
+def _draw_procedural_bg(
+    idx: int,
+    text: str,
+    accent_rgb: tuple[int, int, int],
+    bg_rgb: tuple[int, int, int],
+    width: int,
+    height: int,
+) -> Image.Image:
+    rng = random.Random(idx * 997 + len(text))
+    img = Image.new("RGB", (width, height), bg_rgb)
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    for y in range(0, height, 6):
+        ratio = y / max(1, height)
+        r = int(bg_rgb[0] * (1 - ratio * 0.45) + accent_rgb[0] * ratio * 0.22)
+        g = int(bg_rgb[1] * (1 - ratio * 0.45) + accent_rgb[1] * ratio * 0.22)
+        b = int(bg_rgb[2] * (1 - ratio * 0.45) + accent_rgb[2] * ratio * 0.22)
+        draw.rectangle([(0, y), (width, y + 6)], fill=(max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), 255))
+
+    motif = idx % 4
+    if motif == 0:
+        cx = int(width * rng.uniform(0.3, 0.7))
+        cy = int(height * 0.38)
+        for rad in range(int(width * 0.42), 20, -28):
+            alpha = int(28 * (1 - rad / (width * 0.45)))
+            draw.ellipse([(cx - rad, cy - rad), (cx + rad, cy + rad)], fill=(*accent_rgb, max(4, alpha)))
+    elif motif == 1:
+        for gx in range(0, width, max(40, width // 16)):
+            draw.line([(gx, 0), (gx, height)], fill=(*accent_rgb, 24), width=1)
+        for gy in range(0, height, max(40, height // 10)):
+            draw.line([(0, gy), (width, gy)], fill=(*accent_rgb, 24), width=1)
+    elif motif == 2:
+        for _ in range(4):
+            x0 = rng.randint(-100, width)
+            draw.polygon([(x0, 0), (x0 + 140, 0), (x0 + 360, height), (x0 + 180, height)], fill=(*accent_rgb, 26))
+    else:
+        for layer in range(3):
+            pts = [(0, height)]
+            base_y = int(height * (0.48 + layer * 0.11))
+            for x in range(0, width + 40, 40):
+                y = base_y + int(math.sin(x * 0.012 + idx + layer) * 35)
+                pts.append((x, y))
+            pts.append((width, height))
+            shade = 16 + layer * 10
+            draw.polygon(pts, fill=(shade, shade + 6, shade + 18, 220))
+
+    return img.filter(ImageFilter.GaussianBlur(radius=0.6))
+
+
 def _draw_scene_card(
     *,
     idx: int,
@@ -50,103 +117,34 @@ def _draw_scene_card(
     watermark_text: str,
     width: int,
     height: int,
+    ai_bg: Optional[Image.Image] = None,
 ) -> Image.Image:
-    rng = random.Random(idx * 997 + len(text))
-    img = Image.new("RGB", (width, height), bg_rgb)
-    draw = ImageDraw.Draw(img, "RGBA")
-
-    # Atmospheric gradient bands
-    for y in range(0, height, 6):
-        ratio = y / max(1, height)
-        r = int(bg_rgb[0] * (1 - ratio * 0.45) + accent_rgb[0] * ratio * 0.22)
-        g = int(bg_rgb[1] * (1 - ratio * 0.45) + accent_rgb[1] * ratio * 0.22)
-        b = int(bg_rgb[2] * (1 - ratio * 0.45) + accent_rgb[2] * ratio * 0.22)
-        draw.rectangle([(0, y), (width, y + 6)], fill=(max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), 255))
-
-    # Varied procedural scene motifs per segment index
-    motif = idx % 5
-    if motif == 0:
-        # Spotlight / radial glow + horizon pillars
-        cx = int(width * rng.uniform(0.3, 0.7))
-        cy = int(height * 0.38)
-        for rad in range(int(width * 0.42), 20, -28):
-            alpha = int(28 * (1 - rad / (width * 0.45)))
-            draw.ellipse([(cx - rad, cy - rad), (cx + rad, cy + rad)], fill=(*accent_rgb, max(4, alpha)))
-        for p in range(6):
-            px = int(width * (0.1 + p * 0.16))
-            ph = int(height * rng.uniform(0.28, 0.52))
-            draw.rectangle([(px, height - ph), (px + int(width * 0.05), height)], fill=(12, 16, 28, 210))
-    elif motif == 1:
-        # Vox / Data Infografis bars & grid
-        for gx in range(0, width, max(40, width // 16)):
-            draw.line([(gx, 0), (gx, height)], fill=(*accent_rgb, 24), width=1)
-        for gy in range(0, height, max(40, height // 10)):
-            draw.line([(0, gy), (width, gy)], fill=(*accent_rgb, 24), width=1)
-        bar_w = int(width * 0.07)
-        for b_i in range(5):
-            bx = int(width * (0.18 + b_i * 0.15))
-            bh = int(height * rng.uniform(0.18, 0.48))
-            by = int(height * 0.68) - bh
-            draw.rounded_rectangle([(bx, by), (bx + bar_w, int(height * 0.68))], radius=8, fill=(*accent_rgb, 140))
-    elif motif == 2:
-        # Cinematic diagonal light beams + particles
-        for _ in range(4):
-            x0 = rng.randint(-100, width)
-            draw.polygon([(x0, 0), (x0 + 140, 0), (x0 + 360, height), (x0 + 180, height)], fill=(*accent_rgb, 26))
-        for _ in range(32):
-            px, py = rng.randint(0, width), rng.randint(0, int(height * 0.75))
-            pr = rng.randint(2, 7)
-            draw.ellipse([(px - pr, py - pr), (px + pr, py + pr)], fill=(255, 255, 255, rng.randint(40, 140)))
-    elif motif == 3:
-        # Concentric radar / wave rings
-        cx, cy = width // 2, int(height * 0.42)
-        for r in range(60, int(min(width, height) * 0.48), 46):
-            draw.ellipse([(cx - r, cy - r), (cx + r, cy + r)], outline=(*accent_rgb, 95), width=3)
+    if ai_bg is not None:
+        img = ai_bg.resize((width, height), Image.Resampling.LANCZOS).copy()
     else:
-        # Layered mountain / silhouette waves
-        for layer in range(3):
-            pts = [(0, height)]
-            base_y = int(height * (0.48 + layer * 0.11))
-            for x in range(0, width + 40, 40):
-                y = base_y + int(math.sin(x * 0.012 + idx + layer) * 35)
-                pts.append((x, y))
-            pts.append((width, height))
-            shade = 16 + layer * 10
-            draw.polygon(pts, fill=(shade, shade + 6, shade + 18, 220))
+        img = _draw_procedural_bg(idx, text, accent_rgb, bg_rgb, width, height)
 
-    img = img.filter(ImageFilter.GaussianBlur(radius=0.6))
     draw = ImageDraw.Draw(img, "RGBA")
-
-    f_badge = _load_font(max(16, int(width * 0.016)), bold=True)
-    f_cue = _load_font(max(20, int(width * 0.024)), bold=True)
-    f_sub = _load_font(max(24, int(min(width, height) * 0.042)), bold=True)
+    f_badge = _load_font(max(15, int(width * 0.016)), bold=True)
+    f_sub = _load_font(max(22, int(min(width, height) * 0.042)), bold=True)
 
     # Top header bar
-    draw.rectangle([(0, 0), (width, int(height * 0.11))], fill=(5, 8, 16, 170))
-    draw.text((int(width * 0.04), int(height * 0.032)), f"{title.upper()}  •  ADEGAN {idx + 1}/{total}", font=f_badge, fill=(*accent_rgb, 240))
+    draw.rectangle([(0, 0), (width, int(height * 0.10))], fill=(5, 8, 16, 175))
+    draw.text((int(width * 0.035), int(height * 0.028)), f"{title.upper()}  •  ADEGAN {idx + 1}/{total}", font=f_badge, fill=(*accent_rgb, 245))
     if watermark_text:
         bbox = draw.textbbox((0, 0), watermark_text, font=f_badge)
         tw = bbox[2] - bbox[0]
-        draw.text((width - tw - int(width * 0.04), int(height * 0.032)), watermark_text, font=f_badge, fill=(255, 255, 255, 140))
-
-    # Visual cue center card
-    if visual_cue:
-        wrapped_cue = textwrap.fill(visual_cue, width=38 if width > height else 24)
-        cb = draw.multiline_textbbox((0, 0), wrapped_cue, font=f_cue, align="center")
-        cw, ch = cb[2] - cb[0], cb[3] - cb[1]
-        cx, cy = (width - cw) // 2, int(height * 0.36) - ch // 2
-        pad = 24
-        draw.rounded_rectangle([(cx - pad, cy - pad), (cx + cw + pad, cy + ch + pad)], radius=14, fill=(10, 15, 28, 175), outline=(*accent_rgb, 180), width=2)
-        draw.multiline_text((cx, cy), wrapped_cue, font=f_cue, fill=(241, 245, 249, 255), align="center")
+        draw.text((width - tw - int(width * 0.035), int(height * 0.028)), watermark_text, font=f_badge, fill=(255, 255, 255, 160))
 
     # Bottom subtitle box
-    wrapped_sub = textwrap.fill(text, width=44 if width > height else 26)
-    sb = draw.multiline_textbbox((0, 0), wrapped_sub, font=f_sub, align="center")
-    sw, sh = sb[2] - sb[0], sb[3] - sb[1]
-    sx = (width - sw) // 2
-    sy = int(height * 0.80) - sh // 2
-    draw.rounded_rectangle([(sx - 24, sy - 14), (sx + sw + 24, sy + sh + 16)], radius=12, fill=(0, 0, 0, 195))
-    draw.multiline_text((sx, sy), wrapped_sub, font=f_sub, fill=(255, 255, 255, 255), align="center")
+    if text:
+        wrapped_sub = textwrap.fill(text, width=44 if width > height else 26)
+        sb = draw.multiline_textbbox((0, 0), wrapped_sub, font=f_sub, align="center")
+        sw, sh = sb[2] - sb[0], sb[3] - sb[1]
+        sx = (width - sw) // 2
+        sy = int(height * 0.82) - sh // 2
+        draw.rounded_rectangle([(sx - 22, sy - 12), (sx + sw + 22, sy + sh + 14)], radius=12, fill=(0, 0, 0, 200))
+        draw.multiline_text((sx, sy), wrapped_sub, font=f_sub, fill=(255, 255, 255, 255), align="center")
 
     return img
 
@@ -160,7 +158,7 @@ def generate_episode_preview_jpg(
     watermark_text: str,
     out_jpg: Path,
 ) -> Path:
-    """Create a 2x2 storyboard preview image for user review before full render."""
+    """Create a 2x2 storyboard preview image using real Pollinations AI illustrations."""
     accent_rgb = _hex_to_rgb(accent_color)
     bg_rgb = _hex_to_rgb(bg_color, (11, 17, 32))
     sample_indices = [0, max(0, len(lines) // 3), max(0, (2 * len(lines)) // 3), max(0, len(lines) - 1)]
@@ -174,6 +172,7 @@ def generate_episode_preview_jpg(
     tiles = []
     for idx in seen[:4]:
         ln = lines[idx] if idx < len(lines) else title
+        ai_img = fetch_ai_image(f"{title}: {ln[:140]}", 640, 360, seed=100 + idx)
         tiles.append(
             _draw_scene_card(
                 idx=idx,
@@ -186,6 +185,7 @@ def generate_episode_preview_jpg(
                 watermark_text=watermark_text,
                 width=640,
                 height=360,
+                ai_bg=ai_img,
             )
         )
     while len(tiles) < 4:
@@ -209,9 +209,10 @@ def generate_thumbnail_jpg(
     bg_color: str,
     out_jpg: Path,
 ) -> Path:
-    """Create a 1280x720 high-contrast YouTube thumbnail."""
+    """Create a 1280x720 high-contrast YouTube thumbnail with AI background."""
     accent_rgb = _hex_to_rgb(accent_color)
     bg_rgb = _hex_to_rgb(bg_color, (11, 17, 32))
+    ai_bg = fetch_ai_image(f"dramatic YouTube thumbnail background for {title}", 1280, 720, seed=777)
     img = _draw_scene_card(
         idx=0,
         total=1,
@@ -223,16 +224,18 @@ def generate_thumbnail_jpg(
         watermark_text="",
         width=1280,
         height=720,
+        ai_bg=ai_bg,
     )
     draw = ImageDraw.Draw(img, "RGBA")
-    f_big = _load_font(64, bold=True)
+    draw.rectangle([(0, 0), (1280, 720)], fill=(0, 0, 0, 95))
+    f_big = _load_font(66, bold=True)
     f_ep = _load_font(28, bold=True)
 
     draw.rounded_rectangle([(64, 72), (340, 128)], radius=10, fill=(*accent_rgb, 240))
     draw.text((84, 84), episode_label.upper(), font=f_ep, fill=(8, 16, 30, 255))
 
     wrapped = textwrap.fill(title.upper(), width=20)
-    draw.multiline_text((68, 184), wrapped, font=f_big, fill=(0, 0, 0, 220))
+    draw.multiline_text((68, 184), wrapped, font=f_big, fill=(0, 0, 0, 230))
     draw.multiline_text((64, 180), wrapped, font=f_big, fill=(255, 255, 255, 255))
 
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
@@ -263,7 +266,6 @@ def mix_voice_with_bgm(voice_mp3: Path, bgm_style: str, out_m4a: Path) -> None:
         )
         return
 
-    # Procedural ambient pad for documentary / epic / chill
     freq = {"documentary": 110, "epic": 146, "chill": 174}.get(bgm_style, 130)
     subprocess.run(
         [
@@ -306,14 +308,21 @@ def render_storyboard_video(
     accent_rgb = _hex_to_rgb(accent_color)
     bg_rgb = _hex_to_rgb(bg_color, (9, 13, 22))
 
-    # Group lines into visual scenes (~1 line per scene, or paired if very many)
     n = max(1, len(lines))
     seg_dur = max(1.5, duration_sec / n)
+    # Reuse 1 AI illustration every 2 lines (max ~15 API calls per 3-min episode) for speed
+    step = max(1, math.ceil(n / 15))
+    cached_ai_bg: Optional[Image.Image] = None
+
     if log_fn:
-        log_fn(f"Menyiapkan {n} adegan visual AI Storyboard ({w}x{h} @ {fps}fps)...")
+        log_fn(f"Mengunduh ilustrasi AI (Pollinations.ai) & menyiapkan {n} adegan ({w}x{h} @ {fps}fps)...")
 
     concat_lines = []
     for idx, ln in enumerate(lines):
+        if idx % step == 0 or cached_ai_bg is None:
+            fetched = fetch_ai_image(f"{title}, scene: {ln[:140]}", w, h, seed=1000 + idx)
+            if fetched is not None:
+                cached_ai_bg = fetched
         img = _draw_scene_card(
             idx=idx,
             total=n,
@@ -325,6 +334,7 @@ def render_storyboard_video(
             watermark_text=watermark_text,
             width=w,
             height=h,
+            ai_bg=cached_ai_bg,
         )
         png_path = work / f"scene_{idx:04d}.png"
         img.save(png_path)
